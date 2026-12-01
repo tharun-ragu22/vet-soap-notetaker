@@ -262,11 +262,51 @@ def test_clearing_a_search_to_open_an_appointment_brings_the_placeholder_back(tk
 def test_clicking_the_placeholder_focuses_the_search_box(tk_root):
     window = make_window(tk_root, [])
     window.update()
+    # Checked through the call, not focus_get(): a CI desktop may never give the
+    # window real keyboard focus, so focus_get() is None there whatever we do.
+    focused = []
+    window.search_entry.focus_set = lambda: focused.append(True)
 
     window.search_placeholder.event_generate("<Button-1>")
     window.update()
 
-    assert window.focus_get() is window.search_entry
+    assert focused == [True]
+
+
+# --- Resizable sidebar ------------------------------------------------------------
+
+
+def test_the_list_and_the_detail_sit_either_side_of_a_draggable_divider(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    panes = [str(pane) for pane in window.panes.panes()]
+    assert panes == [str(window.sidebar), str(window.detail)]
+
+
+def test_dragging_the_divider_widens_and_narrows_the_list(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+    window.update()
+    start = window.sidebar.winfo_width()
+
+    window.panes.sash_place(0, start + 150, 0)
+    window.update()
+    assert window.sidebar.winfo_width() > start
+    assert window.listbox.winfo_width() > start - 30  # the rows widen with it
+
+    window.panes.sash_place(0, start - 100, 0)
+    window.update()
+    assert window.sidebar.winfo_width() < start
+
+
+def test_the_list_can_not_be_dragged_away_entirely(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+    window.update()
+
+    window.panes.sash_place(0, 0, 0)
+    window.update()
+
+    assert window.sidebar.winfo_width() >= 120
+
 
 # --- A complete appointment: one tab per animal ---------------------------------
 
