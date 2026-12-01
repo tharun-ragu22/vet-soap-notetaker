@@ -13,7 +13,7 @@ from vet_soap_notetaker.activation import ACTIVATION_FILE_NAME, ActivationWatche
 from vet_soap_notetaker.analytics import DesktopAnalytics, NullAnalytics, injection_properties
 from vet_soap_notetaker.api_client import ApiClient, SoapNote
 from vet_soap_notetaker.audio_recorder import AudioRecorder
-from vet_soap_notetaker.avimark_calibration import SOAP_SECTIONS, BoxCalibration
+from vet_soap_notetaker.avimark_calibration import BoxCalibration
 from vet_soap_notetaker.avimark_injector import AvimarkInjector
 from vet_soap_notetaker.calibration_ui import CalibrationController, prompt_window_position
 from vet_soap_notetaker.config import Config
@@ -31,7 +31,12 @@ from vet_soap_notetaker.loading_ui import LoadingWindow
 from vet_soap_notetaker.logger import LOGGER_NAME
 from vet_soap_notetaker.offline_queue import OfflineQueue
 from vet_soap_notetaker.paths import get_appdata_base_dir
-from vet_soap_notetaker.pipeline import Pipeline, format_soap_text
+from vet_soap_notetaker.pipeline import (
+    Pipeline,
+    format_soap_text,
+    parse_soap_text,
+    section_fields,
+)
 from vet_soap_notetaker.settings_ui import SettingsWindow
 from vet_soap_notetaker import ui_strings
 from vet_soap_notetaker.tray_app import TrayApp
@@ -68,11 +73,6 @@ def _load_calibration(config):
     return BoxCalibration.from_dict(config.avimark_calibration)
 
 
-def _section_fields(note):
-    """The SOAP note as ordered (section, text) pairs for per-box injection."""
-    return [(section, getattr(note, section)) for section in SOAP_SECTIONS]
-
-
 def inject_note(
     injector, calibration, note, on_fallback=None, analytics=None, source=None,
     exam_id=None, request_id=None,
@@ -95,7 +95,7 @@ def inject_note(
         # the whole note as one block (soap_text) into the focused box, and only
         # returns False when no AVImark chart is safely targetable.
         injected = injector.focus_and_inject_fields_calibrated(
-            _section_fields(note), calibration, soap_text
+            section_fields(note), calibration, soap_text
         )
     else:
         injected = injector.focus_and_inject(soap_text)
@@ -224,25 +224,40 @@ def keep_window_foreground(
 
 
 def show_flyout(
-    tk_root, injector, soap_text, on_open_history=None, analytics=None, patient_name=None
+    tk_root,
+    injector,
+    soap_text,
+    on_open_history=None,
+    analytics=None,
+    patient_name=None,
+    get_calibration=None,
 ):
     # Seed the target with the chart in front right now (before the flyout takes
     # focus); follow_active_avimark then keeps it current as the vet navigates.
     injector.remember_active_window()
     analytics = analytics or NullAnalytics()
 
+    get_calibration = get_calibration or (lambda: None)
+
     def on_copy_and_inject(text):
         # The flyout is a clicked window, so AVImark isn't foreground; actively
         # raise it and paste rather than using the strict inject() guard (which
         # is for the automatic post-hotkey path where AVImark is still focused).
         # ``text`` is the note as currently shown, so an edit made here isn't lost.
-        injected = injector.focus_and_inject(text)
         analytics.capture("flyout_action", {"action": "copy_inject"})
-        # The flyout always pastes as one block, and doesn't know the exam.
-        analytics.capture(
-            "injection_completed",
-            injection_properties("flyout", injector.last_result, injected),
-        )
+        note = parse_soap_text(text)
+        if note is not None:
+            # Placed like History's inject: per box when calibrated, else one block
+            # (the parsed note formats back to exactly ``text``).
+            inject_note(injector, get_calibration(), note, analytics=analytics, source="flyout")
+        else:
+            # The vet edited the section headers away, so the text can't be split
+            # into boxes: paste it as one block.
+            injected = injector.focus_and_inject(text)
+            analytics.capture(
+                "injection_completed",
+                injection_properties("flyout", injector.last_result, injected),
+            )
         flyout.destroy()
 
     def on_copy_to_clipboard(text):
@@ -458,6 +473,7 @@ def build_app(config=None, tk_root=None, analytics=None):
             on_open_history=lambda: open_history(opened_from="flyout"),
             analytics=analytics,
             patient_name=patient_name,
+            get_calibration=lambda: current_calibration["value"],
         )
 
     def show_message(text, reason):
@@ -576,6 +592,8 @@ def build_app(config=None, tk_root=None, analytics=None):
         ),
         offline_queue=offline_queue,
         on_busy=lambda: run_on_main_thread(tk_root, show_busy_notice),
+        # Per-box placement for the hotkey's paste too, from the live calibration.
+        get_calibration=lambda: current_calibration["value"],
         analytics=analytics,
     )
 
