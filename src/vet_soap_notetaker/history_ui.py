@@ -13,6 +13,9 @@ logger = logging.getLogger("vet_soap_notetaker.history_ui")
 
 DEFAULT_WIDTH = 940
 DEFAULT_HEIGHT = 680
+# Smallest the divider can squeeze the appointment list / the detail pane to.
+SIDEBAR_MIN_WIDTH = 120
+DETAIL_MIN_WIDTH = 360
 # How often an open window re-reads the store so recordings made (on this
 # desktop or on the phone) while it's open appear without the vet reopening it.
 # The read runs on a worker thread; see _poll.
@@ -156,9 +159,13 @@ class HistoryWindow(tk.Toplevel):
         self._typed_name_ids = set()
         self._clear_detail_refs()
 
+        # The list and the detail sit either side of a divider the vet can drag
+        # to show more (or less) of long pet names.
+        self.panes = tk.PanedWindow(self, orient="horizontal", sashwidth=6, sashrelief="raised")
+        self.panes.pack(fill="both", expand=True)
+
         # Left: search box and one row per appointment, newest first.
-        list_frame = tk.Frame(self)
-        list_frame.pack(side="left", fill="y")
+        list_frame = self.sidebar = tk.Frame(self.panes)
         tk.Label(list_frame, text=ui_strings.LABEL_HISTORY_SEARCH).pack(anchor="w")
         self.search_var = tk.StringVar(self)
         self.search_entry = tk.Entry(list_frame, textvariable=self.search_var)
@@ -186,8 +193,9 @@ class HistoryWindow(tk.Toplevel):
         self.listbox.bind("<<ListboxSelect>>", self._on_listbox_select)
 
         # Right: the selected appointment, redrawn for each one.
-        self.detail = tk.Frame(self)
-        self.detail.pack(side="right", fill="both", expand=True)
+        self.detail = tk.Frame(self.panes)
+        self.panes.add(list_frame, minsize=SIDEBAR_MIN_WIDTH, stretch="never")
+        self.panes.add(self.detail, minsize=DETAIL_MIN_WIDTH, stretch="always")
 
         self._populate_listbox()
         if select is not None:
