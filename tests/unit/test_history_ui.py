@@ -207,6 +207,67 @@ def test_search_filters_appointments_by_pet_name(tk_root):
     assert window.listbox.size() == 3
 
 
+
+# --- The search box's greyed-out placeholder -------------------------------------
+
+
+def _placeholder_shown(window):
+    return window.search_placeholder.winfo_manager() == "place"
+
+
+def test_an_empty_search_box_shows_a_grey_search_placeholder(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    assert _placeholder_shown(window)
+    assert window.search_placeholder.cget("text") == "Search"
+    assert window.search_placeholder.cget("fg") == "grey50"
+    # The placeholder sits inside the entry and never becomes the search text.
+    assert window.search_placeholder.master is window.search_entry
+    assert window.search_var.get() == ""
+    assert window.listbox.size() == 1
+
+
+def test_the_search_label_stays_above_the_box(tk_root):
+    window = make_window(tk_root, [])
+
+    labels = [
+        w.cget("text")
+        for w in window.search_entry.master.winfo_children()
+        if isinstance(w, tkinter.Label)
+    ]
+    assert "Search by pet name" in labels
+
+
+def test_typing_hides_the_placeholder_and_clearing_brings_it_back(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    window.search_var.set("max")
+    assert not _placeholder_shown(window)
+
+    window.search_var.set("")
+    assert _placeholder_shown(window)
+
+
+def test_clearing_a_search_to_open_an_appointment_brings_the_placeholder_back(tk_root):
+    window = make_window(
+        tk_root, [make_appointment("a2", names=("Rex",)), make_appointment("a1", names=("Bella",))]
+    )
+    window.search_var.set("rex")
+
+    window.select_appointment("a1")
+
+    assert _placeholder_shown(window)
+
+
+def test_clicking_the_placeholder_focuses_the_search_box(tk_root):
+    window = make_window(tk_root, [])
+    window.update()
+
+    window.search_placeholder.event_generate("<Button-1>")
+    window.update()
+
+    assert window.focus_get() is window.search_entry
+
 # --- A complete appointment: one tab per animal ---------------------------------
 
 
