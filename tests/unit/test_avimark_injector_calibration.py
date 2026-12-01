@@ -289,28 +289,67 @@ def _hwnd_for(box, hwnds):
     return None
 
 
-# --- inject_fields_calibrated ------------------------------------------------
+# --- inject_calibrated (the hotkey's automatic paste) --------------------------
 
 
-def test_inject_fields_calibrated_refuses_when_avimark_not_foreground(mocker):
+def test_inject_calibrated_refuses_when_avimark_not_foreground(mocker):
+    # Same strict guard as inject(): the automatic path never raises a window or
+    # pastes anywhere unless AVImark is already the foreground window.
     injector = AvimarkInjector()
     mocker.patch.object(injector, "is_avimark_foreground", return_value=False)
     paste = mocker.patch.object(injector, "_paste_calibrated")
+    raise_window = mocker.patch.object(injector, "_raise_window")
+    ctrl_v = mocker.patch.object(injector, "_send_ctrl_v")
 
-    assert injector.inject_fields_calibrated(_fields(), _full_calibration()) is False
+    assert injector.inject_calibrated(_fields(), _full_calibration(), "blob") is False
     paste.assert_not_called()
+    raise_window.assert_not_called()
+    ctrl_v.assert_not_called()
+    assert injector.last_result == "refused_not_foreground"
 
 
-def test_inject_fields_calibrated_pastes_into_the_foreground_window(mocker):
+def test_inject_calibrated_pastes_per_box_into_the_foreground_window(mocker):
     win32gui = mocker.patch("vet_soap_notetaker.avimark_injector.win32gui")
     win32gui.GetForegroundWindow.return_value = 321
     injector = AvimarkInjector()
     mocker.patch.object(injector, "is_avimark_foreground", return_value=True)
     paste = mocker.patch.object(injector, "_paste_calibrated", return_value=True)
+    ctrl_v = mocker.patch.object(injector, "_send_ctrl_v")
 
-    assert injector.inject_fields_calibrated(_fields(), _full_calibration()) is True
-    paste.assert_called_once()
+    assert injector.inject_calibrated(_fields(), _full_calibration(), "blob") is True
     assert paste.call_args.args[0] == 321  # parent = foreground window
+    assert paste.call_args.args[1] == _fields()
+    ctrl_v.assert_not_called()
+    assert injector.last_result == "per_box"
+
+
+def test_inject_calibrated_falls_back_to_one_block_when_a_box_cant_be_resolved(mocker):
+    mocker.patch("vet_soap_notetaker.avimark_injector.win32gui")
+    injector = AvimarkInjector()
+    mocker.patch.object(injector, "is_avimark_foreground", return_value=True)
+    mocker.patch.object(injector, "_paste_calibrated", return_value=False)
+    copy = mocker.patch.object(injector, "copy_to_clipboard")
+    ctrl_v = mocker.patch.object(injector, "_send_ctrl_v")
+
+    assert injector.inject_calibrated(_fields(), _full_calibration(), "the blob") is True
+    copy.assert_called_once_with("the blob")
+    ctrl_v.assert_called_once()
+    assert injector.last_result == "single_block_fallback"
+
+
+def test_a_ctrl_v_paste_is_not_logged_as_a_confirmed_inject(mocker, caplog):
+    # A global Ctrl+V can't tell whether any box took the text, so the log must
+    # not claim the note landed (it did once, with nothing pasted).
+    injector = AvimarkInjector()
+    mocker.patch.object(injector, "is_avimark_foreground", return_value=True)
+    mocker.patch.object(injector, "copy_to_clipboard")
+    mocker.patch.object(injector, "_send_ctrl_v")
+
+    with caplog.at_level("INFO", logger="vet_soap_notetaker.avimark_injector"):
+        injector.inject("note")
+
+    assert "Ctrl+V sent to AVImark" in caplog.text
+    assert "injected into AVImark" not in caplog.text
 
 
 # --- focus_and_inject_fields_calibrated --------------------------------------

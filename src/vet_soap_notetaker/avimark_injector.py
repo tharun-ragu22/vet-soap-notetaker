@@ -21,6 +21,11 @@ _WM_GETTEXTLENGTH = getattr(win32con, "WM_GETTEXTLENGTH", 0x000E)
 
 logger = logging.getLogger("vet_soap_notetaker.avimark_injector")
 
+# Logged after a single-block paste. A global Ctrl+V can't tell whether any box
+# took the text (it once went nowhere and was still logged as injected), so this
+# only says what was done.
+_CTRL_V_SENT = "Ctrl+V sent to AVImark (single block; can't confirm the box took it)"
+
 
 class AvimarkInjector:
     def __init__(self, title_marker: str = AVIMARK_TITLE_MARKER):
@@ -61,7 +66,7 @@ class AvimarkInjector:
             return False
         self.copy_to_clipboard(text)
         self._send_ctrl_v()
-        logger.info("SOAP note injected into AVImark")
+        logger.info(_CTRL_V_SENT)
         self.last_result = "single_block"
         return True
 
@@ -228,7 +233,7 @@ class AvimarkInjector:
             return False
         self.copy_to_clipboard(text)
         self._send_ctrl_v()
-        logger.info("SOAP note injected into AVImark")
+        logger.info(_CTRL_V_SENT)
         self.last_result = "single_block"
         return True
 
@@ -398,18 +403,30 @@ class AvimarkInjector:
         logger.info("SOAP note injected into AVImark across %d calibrated boxes", len(resolved))
         return True
 
-    def inject_fields_calibrated(self, section_fields, calibration) -> bool:
-        """Calibrated counterpart of ``inject``: paste per box into the foreground.
+    def inject_calibrated(self, section_fields, calibration, fallback_text: str) -> bool:
+        """Calibrated counterpart of ``inject``, for the hotkey's automatic paste.
 
-        Requires AVImark to already be the foreground window (same guard as
-        ``inject``). Returns False if the window isn't AVImark or a box can't be
-        resolved -- the caller then falls back to the single-block paste.
+        Keeps ``inject``'s strict guard: AVImark must already be the foreground
+        window, and nothing is raised or pasted otherwise. Places each section in
+        its box in that window; if the boxes can't be resolved (stale
+        calibration) it degrades to one block with Ctrl+V, which is safe because
+        AVImark was just confirmed to be in front.
         """
+        self.last_box_report = None
         if not self.is_avimark_foreground():
             logger.warning("calibrated injection skipped: AVImark is not the foreground window")
+            self.last_result = "refused_not_foreground"
             return False
         parent_hwnd = win32gui.GetForegroundWindow()
-        return self._paste_calibrated(parent_hwnd, section_fields, calibration)
+        if self._paste_calibrated(parent_hwnd, section_fields, calibration):
+            self.last_result = "per_box"
+            return True
+        logger.info("calibrated paste unavailable; falling back to single-block paste")
+        self.copy_to_clipboard(fallback_text)
+        self._send_ctrl_v()
+        logger.info(_CTRL_V_SENT)
+        self.last_result = "single_block_fallback"
+        return True
 
     def focus_and_inject_fields_calibrated(
         self, section_fields, calibration, fallback_text: str
@@ -445,6 +462,7 @@ class AvimarkInjector:
             return False
         self.copy_to_clipboard(fallback_text)
         self._send_ctrl_v()
+        logger.info(_CTRL_V_SENT)
         self.last_result = "single_block_fallback"
         return True
 

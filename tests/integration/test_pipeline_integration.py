@@ -395,3 +395,111 @@ def test_a_refused_paste_shows_the_flyout_with_the_pet_name():
     assert "Bella" not in text
     assert name == "Bella"
     assert pipeline.last_patient_name == "Bella"
+
+
+# --- per-box placement on the hotkey's automatic paste --------------------------
+
+
+def _recorded_pipeline(soap_note, injector, **overrides):
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav"))
+    )
+    pipeline, deps = make_pipeline(
+        recorder=recorder,
+        api_client=MagicMock(generate_soap_note=MagicMock(return_value=soap_note)),
+        injector=injector,
+        **overrides,
+    )
+    pipeline.state = PipelineState.RECORDING
+    return pipeline, deps
+
+
+def test_a_calibrated_hotkey_note_is_placed_per_box():
+    calibration = object()  # opaque: the pipeline only passes it through
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=True))
+    pipeline, deps = _recorded_pipeline(
+        SoapNote("sub", "obj", "assess", "plan"), injector, get_calibration=lambda: calibration
+    )
+
+    pipeline.toggle_recording()
+
+    injector.inject.assert_not_called()
+    fields, passed_calibration, fallback_text = injector.inject_calibrated.call_args.args
+    assert fields == [
+        ("subjective", "sub"),
+        ("objective", "obj"),
+        ("assessment", "assess"),
+        ("plan", "plan"),
+    ]
+    assert passed_calibration is calibration
+    assert fallback_text == "SUBJECTIVE: sub\nOBJECTIVE: obj\nASSESSMENT: assess\nPLAN: plan"
+    deps["on_flyout_needed"].assert_not_called()
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_the_calibration_is_read_when_the_note_lands():
+    # Recalibrating (or saving Settings) mid-recording applies to this note.
+    current = {"value": None}
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=True))
+    pipeline, _ = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p"), injector, get_calibration=lambda: current["value"]
+    )
+    current["value"] = "new calibration"
+
+    pipeline.toggle_recording()
+
+    assert injector.inject_calibrated.call_args.args[1] == "new calibration"
+
+
+def test_an_uncalibrated_hotkey_note_is_still_one_block():
+    injector = MagicMock(inject=MagicMock(return_value=True))
+    pipeline, _ = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p"), injector, get_calibration=lambda: None
+    )
+
+    pipeline.toggle_recording()
+
+    injector.inject.assert_called_once()
+    injector.inject_calibrated.assert_not_called()
+
+
+def test_a_refused_calibrated_hotkey_note_shows_the_flyout():
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=False))
+    pipeline, deps = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p", patient_name="Bella"),
+        injector,
+        get_calibration=lambda: object(),
+    )
+
+    pipeline.toggle_recording()
+
+    deps["on_flyout_needed"].assert_called_once()
+    assert deps["on_flyout_needed"].call_args.args[1] == "Bella"
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_a_calibrated_several_animal_recording_still_opens_history_without_pasting():
+    soap_note = SoapNote("s", "o", "a", "p", exam_id="e1", appointment_id="appt-1")
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=soap_note),
+        get_appointment=MagicMock(return_value=MagicMock(exams=[1, 2])),
+    )
+    injector = MagicMock()
+    on_appointment_ready = MagicMock()
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav"))
+    )
+    pipeline, _ = make_pipeline(
+        recorder=recorder,
+        api_client=api_client,
+        injector=injector,
+        on_appointment_ready=on_appointment_ready,
+        get_calibration=lambda: object(),
+    )
+    pipeline.state = PipelineState.RECORDING
+
+    pipeline.toggle_recording()
+
+    on_appointment_ready.assert_called_once_with("appt-1", "e1")
+    injector.inject.assert_not_called()
+    injector.inject_calibrated.assert_not_called()

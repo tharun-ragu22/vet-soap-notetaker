@@ -72,7 +72,7 @@ def test_a_recorded_note_reports_recording_length_wait_and_how_it_landed(tmp_pat
         "exam_id": "exam-7",
         "request_id": None,
         "result": "single_block",
-        # The hotkey path is always a single-block paste.
+        # Not calibrated, so a single-block paste with no box report.
         "calibrated": False,
         "fallback_flyout_shown": False,
         "injected": True,
@@ -174,3 +174,29 @@ def test_a_note_ready_reports_how_many_animals_the_recording_had(tmp_path):
     assert tracker.only("note_ready")["properties"]["animal_count"] == 2
     # Nothing was pasted, so there is no inject to report.
     assert [e["event"] for e in tracker.events if e["event"] == "injection_completed"] == []
+
+
+def test_a_calibrated_hotkey_inject_reports_its_boxes(tmp_path):
+    api_client = MagicMock(generate_soap_note=MagicMock(return_value=_note()))
+    box = {"class": "Edit", "match": "id", "chars_sent": 1, "chars_after": 1}
+    injector = MagicMock(
+        inject_calibrated=MagicMock(return_value=True),
+        last_result="per_box",
+        last_box_report={"subjective": box, "objective": box, "assessment": box, "plan": box},
+    )
+    pipeline, tracker, _ = _pipeline(
+        tmp_path,
+        api_client,
+        Clock(100.0, 130.0, 134.5),
+        injector=injector,
+        get_calibration=lambda: object(),
+    )
+
+    pipeline.toggle_recording()
+    pipeline.toggle_recording()
+
+    props = tracker.only("injection_completed")["properties"]
+    assert props["result"] == "per_box"
+    assert props["calibrated"] is True
+    assert props["box_classes"] == {s: "Edit" for s in ("subjective", "objective", "assessment", "plan")}
+    assert props["box_match"]["plan"] == "id"

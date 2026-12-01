@@ -1,5 +1,6 @@
 import enum
 import logging
+import re
 import tempfile
 import time
 from datetime import datetime
@@ -12,7 +13,9 @@ from vet_soap_notetaker.api_client import (
     BackendUnreachableError,
     NoSpeechError,
     NotePendingError,
+    SoapNote,
 )
+from vet_soap_notetaker.avimark_calibration import SOAP_SECTIONS
 from vet_soap_notetaker.paths import get_appdata_base_dir
 
 logger = logging.getLogger("vet_soap_notetaker.pipeline")
@@ -31,6 +34,27 @@ def format_soap_text(soap_note) -> str:
         f"ASSESSMENT: {soap_note.assessment}\n"
         f"PLAN: {soap_note.plan}"
     )
+
+
+_SOAP_TEXT = re.compile(
+    r"SUBJECTIVE: (.*?)\nOBJECTIVE: (.*?)\nASSESSMENT: (.*?)\nPLAN: (.*)", re.DOTALL
+)
+
+
+def parse_soap_text(text):
+    """The inverse of ``format_soap_text``: a SoapNote with the four sections, or
+    None when the headers aren't all there in order (the vet edited them away in
+    the flyout). ``format_soap_text(parse_soap_text(t)) == t`` whenever it parses,
+    so a single-block paste of the parsed note is exactly the text shown."""
+    match = _SOAP_TEXT.fullmatch(text)
+    if match is None:
+        return None
+    return SoapNote(*match.groups())
+
+
+def section_fields(note):
+    """The SOAP note as ordered (section, text) pairs for per-box injection."""
+    return [(section, getattr(note, section)) for section in SOAP_SECTIONS]
 
 
 def animal_count(api_client, soap_note):
@@ -63,6 +87,7 @@ class Pipeline:
         on_busy=None,
         analytics=None,
         clock=time.monotonic,
+        get_calibration=None,
     ):
         self.recorder = recorder
         self.api_client = api_client
@@ -87,6 +112,9 @@ class Pipeline:
         # Metadata-only usage events: timings, outcomes, how the note landed.
         self.analytics = analytics or NullAnalytics()
         self._clock = clock
+        # The live AVImark box calibration (None = uncalibrated), read when a note
+        # lands so recalibrating applies without a restart.
+        self.get_calibration = get_calibration or (lambda: None)
         self._recording_started_at = None
         self.state = PipelineState.IDLE
         self.last_soap_text = None
@@ -200,17 +228,30 @@ class Pipeline:
             self._transition(PipelineState.IDLE)
             return
 
-        logger.info("attempting to inject SOAP note into AVImark")
-        injected = self.injector.inject(soap_text)
-        logger.info("AVImark injection %s", "succeeded" if injected else "failed, showing flyout")
+        calibration = self.get_calibration()
+        logger.info(
+            "attempting to inject SOAP note into AVImark (%s)",
+            "per box" if calibration is not None else "single block",
+        )
+        if calibration is not None:
+            # Per box, like History; AVImark must already be in front (same guard
+            # as inject()), and an unresolvable box degrades to one block.
+            injected = self.injector.inject_calibrated(
+                section_fields(soap_note), calibration, soap_text
+            )
+        else:
+            injected = self.injector.inject(soap_text)
+        logger.info("AVImark injection %s", "done" if injected else "refused, showing flyout")
         self.analytics.capture(
             "injection_completed",
             injection_properties(
                 "hotkey",
                 self.injector.last_result,
                 injected,
+                calibrated=calibration is not None,
                 fallback_flyout_shown=not injected,
                 exam_id=soap_note.exam_id,
+                box_report=self.injector.last_box_report if calibration is not None else None,
             ),
         )
         if not injected:

@@ -1717,3 +1717,109 @@ def test_every_injection_completed_has_the_same_properties_whatever_its_source(m
     }
     for event in events:
         assert set(event["properties"]) == expected_keys, event
+
+
+# --- the flyout's Copy & Inject places the note per box when calibrated ----------
+
+
+def _flyout_copy_and_inject(mocker, calibration=None):
+    """Build the app, open the "Open Last SOAP Note" flyout, and return its
+    Copy & Inject callback plus the injector (its paste methods stubbed)."""
+    mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=calibration,
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock())
+    injector = tray_app.pipeline.injector
+    mocker.patch.object(injector, "remember_active_window")
+    mocker.patch.object(injector, "track_active_window")
+    mocker.patch.object(injector, "focus_and_inject", return_value=True)
+    mocker.patch.object(injector, "focus_and_inject_fields_calibrated", return_value=True)
+    tray_app.pipeline.last_soap_text = _EXPECTED_NOTE
+
+    tray_app.open_last_note()
+
+    return mock_flyout_cls.call_args.kwargs["on_copy_and_inject"], injector
+
+
+def test_flyout_copy_and_inject_places_the_note_per_box_when_calibrated(mocker):
+    from vet_soap_notetaker.avimark_calibration import BoxCalibration
+
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, _calibration_dict())
+
+    # The vet edited the Plan in the flyout before clicking.
+    copy_and_inject("SUBJECTIVE: s\nOBJECTIVE: o\nASSESSMENT: a\nPLAN: p, edited")
+
+    injector.focus_and_inject.assert_not_called()
+    fields, calibration, fallback_text = injector.focus_and_inject_fields_calibrated.call_args.args
+    assert fields == [
+        ("subjective", "s"),
+        ("objective", "o"),
+        ("assessment", "a"),
+        ("plan", "p, edited"),
+    ]
+    assert isinstance(calibration, BoxCalibration)
+    assert fallback_text == "SUBJECTIVE: s\nOBJECTIVE: o\nASSESSMENT: a\nPLAN: p, edited"
+
+
+def test_flyout_copy_and_inject_is_one_block_when_the_headers_were_edited_away(mocker):
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, _calibration_dict())
+
+    copy_and_inject("Just the plan, the rest deleted")
+
+    injector.focus_and_inject_fields_calibrated.assert_not_called()
+    injector.focus_and_inject.assert_called_once_with("Just the plan, the rest deleted")
+
+
+def test_flyout_copy_and_inject_is_one_block_when_not_calibrated(mocker):
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, None)
+
+    copy_and_inject(_EXPECTED_NOTE)
+
+    injector.focus_and_inject_fields_calibrated.assert_not_called()
+    injector.focus_and_inject.assert_called_once_with(_EXPECTED_NOTE)
+
+
+def test_flyout_copy_and_inject_reports_a_flyout_inject(mocker):
+    from tests.fakes import RecordingAnalytics
+
+    mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    tracker = RecordingAnalytics()
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=_calibration_dict(),
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock(), analytics=tracker)
+    injector = tray_app.pipeline.injector
+    mocker.patch.object(injector, "remember_active_window")
+    mocker.patch.object(injector, "track_active_window")
+    mocker.patch.object(injector, "focus_and_inject_fields_calibrated", return_value=True)
+    tray_app.pipeline.last_soap_text = _EXPECTED_NOTE
+    tray_app.open_last_note()
+
+    mock_flyout_cls.call_args.kwargs["on_copy_and_inject"](_EXPECTED_NOTE)
+
+    injects = [e for e in tracker.events if e["event"] == "injection_completed"]
+    assert len(injects) == 1
+    assert injects[0]["properties"]["source"] == "flyout"
+    assert injects[0]["properties"]["calibrated"] is True
+    mock_flyout_cls.return_value.destroy.assert_called_once()
+
+
+def test_the_hotkey_pipeline_reads_the_live_calibration(mocker):
+    from vet_soap_notetaker.avimark_calibration import BoxCalibration
+
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=_calibration_dict(),
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock())
+
+    assert isinstance(tray_app.pipeline.get_calibration(), BoxCalibration)
