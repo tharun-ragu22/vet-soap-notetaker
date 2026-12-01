@@ -664,12 +664,16 @@ def test_build_app_offline_queue_on_note_ready_shows_flyout(mocker):
     tk_root = MagicMock()
 
     tray_app, _, _ = build_app(config=config, tk_root=tk_root)
-    tray_app.offline_queue.on_note_ready("SUBJECTIVE: recovered note")
+    tray_app.offline_queue.on_note_ready(
+        SoapNote("recovered note", "o", "a", "p", patient_name="Bella"), 1
+    )
 
     mock_flyout_cls.assert_called_once()
     _, kwargs = mock_flyout_cls.call_args
     assert kwargs["master"] is tk_root
-    assert kwargs["soap_text"] == "SUBJECTIVE: recovered note"
+    assert kwargs["soap_text"].startswith("SUBJECTIVE: recovered note")
+    assert "Bella" not in kwargs["soap_text"]
+    assert kwargs["patient_name"] == "Bella"
 
 
 def _calibration_dict():
@@ -1025,6 +1029,64 @@ def test_opening_an_appointment_in_an_open_history_window_switches_to_it(mocker)
     history_cls.assert_called_once()
     window.select_appointment.assert_called_once_with("appt-1", "e2")
     window.lift.assert_called()
+
+
+def test_a_queued_recording_with_several_animals_opens_history_on_it(mocker):
+    flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    tray_app, history_cls, _loading_cls = _history_app(mocker)
+    note = SoapNote("s", "o", "a", "p", exam_id="e1", patient_name="Bella", appointment_id="appt-1")
+
+    tray_app.offline_queue.on_note_ready(note, 2)
+
+    flyout_cls.assert_not_called()
+    assert history_cls.call_args.kwargs["select"] == ("appt-1", "e1")
+
+
+def test_a_hotkey_recording_with_several_animals_opens_history_on_it(mocker):
+    tray_app, history_cls, _loading_cls = _history_app(mocker)
+
+    tray_app.pipeline.on_appointment_ready("appt-1", "e1")
+
+    assert history_cls.call_args.kwargs["select"] == ("appt-1", "e1")
+
+
+def test_a_refused_hotkey_paste_titles_the_flyout_with_the_pet_name(mocker):
+    flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    tray_app, _history_cls, _loading_cls = _history_app(mocker)
+
+    tray_app.pipeline.on_flyout_needed("SUBJECTIVE: s", "Bella")
+
+    assert flyout_cls.call_args.kwargs["patient_name"] == "Bella"
+
+
+def test_the_tray_last_note_opens_history_after_a_several_animal_recording(mocker):
+    flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    tray_app, history_cls, _loading_cls = _history_app(mocker)
+    pipeline = tray_app.pipeline
+    pipeline.last_soap_text = "SUBJECTIVE: s"
+    pipeline.last_appointment_id = "appt-1"
+    pipeline.last_animal_count = 2
+
+    tray_app.open_last_note()
+
+    flyout_cls.assert_not_called()
+    assert history_cls.call_args.kwargs["select"] == ("appt-1", None)
+
+
+def test_multi_animal_opens_are_reported_by_where_they_came_from(mocker):
+    mocker.patch("vet_soap_notetaker.main.HistoryWindow")
+    mocker.patch("vet_soap_notetaker.main.follow_active_avimark")
+    loading_cls = mocker.patch("vet_soap_notetaker.main.LoadingWindow")
+    loading_cls.return_value.cancelled = False
+    tray_app, tracker = _tracked_app(mocker)
+    note = SoapNote("s", "o", "a", "p", exam_id="e1", appointment_id="appt-1")
+
+    tray_app.pipeline.on_appointment_ready("appt-1", "e1")
+    tray_app.offline_queue.on_note_ready(note, 2)
+
+    assert [e["properties"]["opened_from"] for e in tracker.named("history_opened")] == [
+        "hotkey", "offline_note",
+    ]
 
 
 def _cancelling_load(mocker, splash):
@@ -1419,7 +1481,7 @@ def test_flyout_buttons_are_reported(mocker):
     _inject_returns(mocker, tray_app, "focus_and_inject", True, "single_block")
 
     for _ in range(3):
-        tray_app.offline_queue.on_note_ready("SUBJECTIVE: note")
+        tray_app.offline_queue.on_note_ready(SoapNote("note", "o", "a", "p"), None)
     first, second, third = (c.kwargs for c in mock_flyout_cls.call_args_list)
     first["on_copy_and_inject"]("SUBJECTIVE: note")
     second["on_copy_to_clipboard"]("SUBJECTIVE: note")
@@ -1583,7 +1645,9 @@ def test_no_desktop_event_ever_carries_patient_data(mocker, tmp_path):
     request = _injection_request()
     request["exam"] = {f: sentinel for f in ("subjective", "objective", "assessment", "plan", "transcript")}
     tray_app.injection_poller.on_injection(request)
-    tray_app.offline_queue.on_note_ready(f"SUBJECTIVE: {sentinel}")
+    tray_app.offline_queue.on_note_ready(
+        SoapNote(sentinel, sentinel, sentinel, sentinel, patient_name=sentinel), 1
+    )
     flyout_kwargs = mock_flyout_cls.call_args.kwargs
     flyout_kwargs["on_copy_and_inject"](sentinel)
     flyout_kwargs["on_copy_to_clipboard"](sentinel)
@@ -1639,7 +1703,7 @@ def test_every_injection_completed_has_the_same_properties_whatever_its_source(m
     mock_history_window.call_args.kwargs["on_copy_and_inject"](
         Exam(id="e1", created_at="t", subjective="s", objective="o", assessment="a", plan="p")
     )
-    tray_app.offline_queue.on_note_ready("SUBJECTIVE: s")
+    tray_app.offline_queue.on_note_ready(SoapNote("s", "o", "a", "p"), None)
     mock_flyout_cls.call_args.kwargs["on_copy_and_inject"]("SUBJECTIVE: s")
 
     events = tracker.named("injection_completed")
@@ -1653,3 +1717,109 @@ def test_every_injection_completed_has_the_same_properties_whatever_its_source(m
     }
     for event in events:
         assert set(event["properties"]) == expected_keys, event
+
+
+# --- the flyout's Copy & Inject places the note per box when calibrated ----------
+
+
+def _flyout_copy_and_inject(mocker, calibration=None):
+    """Build the app, open the "Open Last SOAP Note" flyout, and return its
+    Copy & Inject callback plus the injector (its paste methods stubbed)."""
+    mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=calibration,
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock())
+    injector = tray_app.pipeline.injector
+    mocker.patch.object(injector, "remember_active_window")
+    mocker.patch.object(injector, "track_active_window")
+    mocker.patch.object(injector, "focus_and_inject", return_value=True)
+    mocker.patch.object(injector, "focus_and_inject_fields_calibrated", return_value=True)
+    tray_app.pipeline.last_soap_text = _EXPECTED_NOTE
+
+    tray_app.open_last_note()
+
+    return mock_flyout_cls.call_args.kwargs["on_copy_and_inject"], injector
+
+
+def test_flyout_copy_and_inject_places_the_note_per_box_when_calibrated(mocker):
+    from vet_soap_notetaker.avimark_calibration import BoxCalibration
+
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, _calibration_dict())
+
+    # The vet edited the Plan in the flyout before clicking.
+    copy_and_inject("SUBJECTIVE: s\nOBJECTIVE: o\nASSESSMENT: a\nPLAN: p, edited")
+
+    injector.focus_and_inject.assert_not_called()
+    fields, calibration, fallback_text = injector.focus_and_inject_fields_calibrated.call_args.args
+    assert fields == [
+        ("subjective", "s"),
+        ("objective", "o"),
+        ("assessment", "a"),
+        ("plan", "p, edited"),
+    ]
+    assert isinstance(calibration, BoxCalibration)
+    assert fallback_text == "SUBJECTIVE: s\nOBJECTIVE: o\nASSESSMENT: a\nPLAN: p, edited"
+
+
+def test_flyout_copy_and_inject_is_one_block_when_the_headers_were_edited_away(mocker):
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, _calibration_dict())
+
+    copy_and_inject("Just the plan, the rest deleted")
+
+    injector.focus_and_inject_fields_calibrated.assert_not_called()
+    injector.focus_and_inject.assert_called_once_with("Just the plan, the rest deleted")
+
+
+def test_flyout_copy_and_inject_is_one_block_when_not_calibrated(mocker):
+    copy_and_inject, injector = _flyout_copy_and_inject(mocker, None)
+
+    copy_and_inject(_EXPECTED_NOTE)
+
+    injector.focus_and_inject_fields_calibrated.assert_not_called()
+    injector.focus_and_inject.assert_called_once_with(_EXPECTED_NOTE)
+
+
+def test_flyout_copy_and_inject_reports_a_flyout_inject(mocker):
+    from tests.fakes import RecordingAnalytics
+
+    mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
+    tracker = RecordingAnalytics()
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=_calibration_dict(),
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock(), analytics=tracker)
+    injector = tray_app.pipeline.injector
+    mocker.patch.object(injector, "remember_active_window")
+    mocker.patch.object(injector, "track_active_window")
+    mocker.patch.object(injector, "focus_and_inject_fields_calibrated", return_value=True)
+    tray_app.pipeline.last_soap_text = _EXPECTED_NOTE
+    tray_app.open_last_note()
+
+    mock_flyout_cls.call_args.kwargs["on_copy_and_inject"](_EXPECTED_NOTE)
+
+    injects = [e for e in tracker.events if e["event"] == "injection_completed"]
+    assert len(injects) == 1
+    assert injects[0]["properties"]["source"] == "flyout"
+    assert injects[0]["properties"]["calibrated"] is True
+    mock_flyout_cls.return_value.destroy.assert_called_once()
+
+
+def test_the_hotkey_pipeline_reads_the_live_calibration(mocker):
+    from vet_soap_notetaker.avimark_calibration import BoxCalibration
+
+    config = Config(
+        api_endpoint="https://example.test/soap",
+        api_timeout_seconds=15,
+        hotkey="<ctrl>+<shift>+r",
+        avimark_calibration=_calibration_dict(),
+    )
+    tray_app, _, _ = build_app(config=config, tk_root=MagicMock())
+
+    assert isinstance(tray_app.pipeline.get_calibration(), BoxCalibration)

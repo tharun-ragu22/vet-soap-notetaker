@@ -1,5 +1,6 @@
 import enum
 import logging
+import re
 import tempfile
 import time
 from datetime import datetime
@@ -12,7 +13,9 @@ from vet_soap_notetaker.api_client import (
     BackendUnreachableError,
     NoSpeechError,
     NotePendingError,
+    SoapNote,
 )
+from vet_soap_notetaker.avimark_calibration import SOAP_SECTIONS
 from vet_soap_notetaker.paths import get_appdata_base_dir
 
 logger = logging.getLogger("vet_soap_notetaker.pipeline")
@@ -33,6 +36,42 @@ def format_soap_text(soap_note) -> str:
     )
 
 
+_SOAP_TEXT = re.compile(
+    r"SUBJECTIVE: (.*?)\nOBJECTIVE: (.*?)\nASSESSMENT: (.*?)\nPLAN: (.*)", re.DOTALL
+)
+
+
+def parse_soap_text(text):
+    """The inverse of ``format_soap_text``: a SoapNote with the four sections, or
+    None when the headers aren't all there in order (the vet edited them away in
+    the flyout). ``format_soap_text(parse_soap_text(t)) == t`` whenever it parses,
+    so a single-block paste of the parsed note is exactly the text shown."""
+    match = _SOAP_TEXT.fullmatch(text)
+    if match is None:
+        return None
+    return SoapNote(*match.groups())
+
+
+def section_fields(note):
+    """The SOAP note as ordered (section, text) pairs for per-box injection."""
+    return [(section, getattr(note, section)) for section in SOAP_SECTIONS]
+
+
+def animal_count(api_client, soap_note):
+    """How many animals the recording behind ``soap_note`` covers, or None when
+    that can't be told (an older backend sends no appointment id, or the lookup
+    failed). None means "treat it as the one note we have" -- the count only
+    decides between pasting and opening History, so a failed lookup must never
+    lose or hold up the note."""
+    if not soap_note.appointment_id:
+        return None
+    try:
+        return len(api_client.get_appointment(soap_note.appointment_id).exams)
+    except ApiClientError as exc:
+        logger.warning("could not count the animals in the appointment (%s)", type(exc).__name__)
+        return None
+
+
 class Pipeline:
     def __init__(
         self,
@@ -41,18 +80,24 @@ class Pipeline:
         injector,
         on_flyout_needed,
         on_error=None,
+        on_appointment_ready=None,
         recordings_dir=None,
         offline_queue=None,
         on_state_change=None,
         on_busy=None,
         analytics=None,
         clock=time.monotonic,
+        get_calibration=None,
     ):
         self.recorder = recorder
         self.api_client = api_client
         self.injector = injector
         self.on_flyout_needed = on_flyout_needed
         self.on_error = on_error or (lambda message: None)
+        # Called with (appointment_id, exam_id) instead of pasting when the
+        # recording covers several animals: one paste can only fill one chart,
+        # so the vet picks each animal's note in History.
+        self.on_appointment_ready = on_appointment_ready or (lambda appointment_id, exam_id: None)
         # Share one data root with history/ and queue/ (%APPDATA%\Vet Soap Notetaker on
         # Windows, ~/.vetscribe elsewhere) so all Vet Soap Notetaker data lives together.
         self.recordings_dir = Path(recordings_dir) if recordings_dir else (
@@ -67,9 +112,17 @@ class Pipeline:
         # Metadata-only usage events: timings, outcomes, how the note landed.
         self.analytics = analytics or NullAnalytics()
         self._clock = clock
+        # The live AVImark box calibration (None = uncalibrated), read when a note
+        # lands so recalibrating applies without a restart.
+        self.get_calibration = get_calibration or (lambda: None)
         self._recording_started_at = None
         self.state = PipelineState.IDLE
         self.last_soap_text = None
+        # The last recording's pet, appointment and animal count, so the tray's
+        # "Open Last SOAP Note" can open History on a several-animal recording.
+        self.last_patient_name = None
+        self.last_appointment_id = None
+        self.last_animal_count = None
 
     def _transition(self, new_state):
         self.state = new_state
@@ -148,8 +201,12 @@ class Pipeline:
             return
 
         soap_text = format_soap_text(soap_note)
+        count = animal_count(self.api_client, soap_note)
         self.last_soap_text = soap_text
-        logger.info("SOAP note generated successfully")
+        self.last_patient_name = soap_note.patient_name
+        self.last_appointment_id = soap_note.appointment_id
+        self.last_animal_count = count
+        logger.info("SOAP note generated successfully (%s animal(s))", count or "unknown number of")
         self.analytics.capture(
             "note_ready",
             {
@@ -157,6 +214,7 @@ class Pipeline:
                 "wait_ms": int((self._clock() - stopped_at) * 1000),
                 "recording_ms": recording_ms,
                 "via_offline_queue": False,
+                "animal_count": count,
             },
         )
 
@@ -164,21 +222,40 @@ class Pipeline:
         # when generate_soap_note() posted the audio, and the History window
         # reads that shared record so it syncs across every device.
 
-        logger.info("attempting to inject SOAP note into AVImark")
-        injected = self.injector.inject(soap_text)
-        logger.info("AVImark injection %s", "succeeded" if injected else "failed, showing flyout")
+        if count is not None and count > 1:
+            logger.info("recording has several animals; opening History instead of pasting")
+            self.on_appointment_ready(soap_note.appointment_id, soap_note.exam_id)
+            self._transition(PipelineState.IDLE)
+            return
+
+        calibration = self.get_calibration()
+        logger.info(
+            "attempting to inject SOAP note into AVImark (%s)",
+            "per box" if calibration is not None else "single block",
+        )
+        if calibration is not None:
+            # Per box, like History; AVImark must already be in front (same guard
+            # as inject()), and an unresolvable box degrades to one block.
+            injected = self.injector.inject_calibrated(
+                section_fields(soap_note), calibration, soap_text
+            )
+        else:
+            injected = self.injector.inject(soap_text)
+        logger.info("AVImark injection %s", "done" if injected else "refused, showing flyout")
         self.analytics.capture(
             "injection_completed",
             injection_properties(
                 "hotkey",
                 self.injector.last_result,
                 injected,
+                calibrated=calibration is not None,
                 fallback_flyout_shown=not injected,
                 exam_id=soap_note.exam_id,
+                box_report=self.injector.last_box_report if calibration is not None else None,
             ),
         )
         if not injected:
-            self.on_flyout_needed(soap_text)
+            self.on_flyout_needed(soap_text, soap_note.patient_name)
 
         self._transition(PipelineState.IDLE)
         logger.info("done, back to idle")
