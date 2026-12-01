@@ -97,6 +97,8 @@ BUTTON_SAVE = "Save"
 LABEL_SHARED_TRANSCRIPT = "Transcript (shared by every animal)"
 LABEL_PATIENT_NAME = "Patient name"
 LABEL_HISTORY_SEARCH = "Search by pet name"
+# Greyed-out hint inside the empty search box (the label above still says what it searches).
+PLACEHOLDER_HISTORY_SEARCH = "Search"
 LABEL_SUBJECTIVE = "Subjective"
 LABEL_OBJECTIVE = "Objective"
 LABEL_ASSESSMENT = "Assessment"

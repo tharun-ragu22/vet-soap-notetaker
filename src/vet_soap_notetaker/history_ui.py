@@ -161,8 +161,20 @@ class HistoryWindow(tk.Toplevel):
         list_frame.pack(side="left", fill="y")
         tk.Label(list_frame, text=ui_strings.LABEL_HISTORY_SEARCH).pack(anchor="w")
         self.search_var = tk.StringVar(self)
-        tk.Entry(list_frame, textvariable=self.search_var).pack(fill="x")
-        self.search_var.trace_add("write", lambda *_: self._populate_listbox())
+        self.search_entry = tk.Entry(list_frame, textvariable=self.search_var)
+        self.search_entry.pack(fill="x")
+        # Tk entries have no placeholder, so a grey label sits over the empty box.
+        # It's never the entry's text, so it can't filter the list.
+        self.search_placeholder = tk.Label(
+            self.search_entry,
+            text=ui_strings.PLACEHOLDER_HISTORY_SEARCH,
+            fg="grey50",
+            bg=self.search_entry.cget("background"),
+            cursor="xterm",
+        )
+        self.search_placeholder.bind("<Button-1>", lambda _event: self.search_entry.focus_set())
+        self._update_search_placeholder()
+        self.search_var.trace_add("write", lambda *_: self._on_search_changed())
         rows = tk.Frame(list_frame)
         rows.pack(fill="both", expand=True)
         # exportselection off: selecting text in a note mustn't drop the row.
@@ -191,6 +203,16 @@ class HistoryWindow(tk.Toplevel):
             self._schedule_poll()
 
     # --- the list ---------------------------------------------------------
+
+    def _on_search_changed(self):
+        self._update_search_placeholder()
+        self._populate_listbox()
+
+    def _update_search_placeholder(self):
+        if self.search_var.get():
+            self.search_placeholder.place_forget()
+        else:
+            self.search_placeholder.place(x=2, rely=0.5, anchor="w")
 
     def _populate_listbox(self):
         query = self.search_var.get().strip().lower()
