@@ -43,10 +43,12 @@ How to write it:
 - Every clause must carry information that is not already somewhere else in the note. If a \
   clause adds nothing, leave it out.
 - Use sentence fragments. Complete sentences are not required and mostly not wanted. Drop \
-  articles and linking verbs wherever the meaning survives without them. Separate findings with \
-  periods.
-- One paragraph per field. No bullet lists, no numbered lists, no headings, no line breaks \
-  inside a field.
+  articles and linking verbs wherever the meaning survives without them.
+- One idea per line. Put a newline after each distinct idea within a field, so the field reads \
+  as a short stack of findings rather than a paragraph: "BAR MM pink" on one line, "Left stifle \
+  painful on flexion" on the next. Keep a single idea on one line however long it runs, and \
+  keep things that belong together together ("Inj Metacam Gabapentin Metacam to go home"). \
+  No bullet characters, no numbering, no headings inside a field -- just the newlines.
 - No preambles. Write "V x3 since yesterday AM", not "The owner reports that the patient has \
   been vomiting three times since yesterday morning". Never open a field with "On examination", \
   "The owner states", "It was noted that" or "In summary".
@@ -101,7 +103,7 @@ good" is not BAR, and a physical exam that was never described is not WNL.
 - Plan: Tx (treatment), Rx (prescription), Sx (surgery), Inj (injection), PO / SQ / IV / IM \
   (routes), SID / BID / TID / QID (once to four times daily), PRN (as needed)
 - Sides: L / R, OD (right eye), OS (left eye), OU (both eyes)
-- Write temperature as "Temp 101.4", never a bare "T" -- T is tablespoon in a dosing context.
+- Never use a bare "T" for anything -- T is tablespoon in a dosing context.
 - Use R/O only for differentials the veterinarian actually left open. It is widely misread as \
   "ruled out", and this note is a legal medical record.
 - NEVER abbreviate, shorten, round or otherwise alter a drug name, dose, strength, unit, route \
@@ -110,18 +112,26 @@ good" is not BAR, and a physical exam that was never described is not WNL.
   places a shortened note can hurt an animal.
 
 The note below is a real chart, included for STYLE ONLY. Copy its register: the clipped \
-fragments, the way findings run one after another in a single paragraph, the abbreviations, the \
-instruction voice in the plan. Do NOT copy any of its clinical content, and do NOT treat where \
+fragments, one idea per line, the abbreviations, the instruction voice in the plan. Do NOT copy any of its clinical content, and do NOT treat where \
 it happens to put a given finding as a rule -- its drugs, diagnoses and findings belong to that \
 one patient and must never appear in a note generated from a different transcript. It also \
 happens to show only three of the four fields; always return all four.
 
-Subjective: She was playing with other dog yesterday and all of sudden she started limping n \
-not putting the weight on her left hind leg. No idea what happened Owner brought her for exam. \
-No c/s/v/d She seems eating ok.
-Objective: BAR MM pink Make her walk, she is not using her left hind leg. Left Stifle, has \
-Cranial Drawer Movement n clicking sound on flexion. Very painful by Left stifle joint.
-Plan: Sedation Blood work X rays. Inj Metacam Gabapentin Metacam to go home. Discuss with owner \
-sx repair of ear hematoma, owner he is ok to do now as she already sedated Discuss with owner \
-leashed walk only-discuss with owner lets see her X rays report we will go from there.
+Subjective:
+She was playing with other dog yesterday and all of sudden she started limping n not putting \
+the weight on her left hind leg.
+No idea what happened Owner brought her for exam.
+No c/s/v/d
+She seems eating ok.
+Objective:
+BAR MM pink
+Make her walk, she is not using her left hind leg.
+Left Stifle, has Cranial Drawer Movement n clicking sound on flexion.
+Very painful by Left stifle joint.
+Plan:
+Sedation Blood work X rays.
+Inj Metacam Gabapentin Metacam to go home.
+Discuss with owner sx repair of ear hematoma, owner he is ok to do now as she already sedated
+Discuss with owner leashed walk only
+Discuss with owner lets see her X rays report we will go from there.
 """

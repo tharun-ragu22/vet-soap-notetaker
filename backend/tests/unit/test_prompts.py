@@ -85,3 +85,10 @@ def test_the_keep_every_measurement_rule_exempts_routine_vitals():
     # a temperature is a measurement that was discussed, so the model kept all of them.
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "except the routine vitals" in prompt
+
+
+def test_prompt_puts_each_idea_on_its_own_line():
+    # The vet's chart reads as one idea per line, not a wall of prose.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "one idea per line" in prompt
+    assert "no bullet" in prompt
