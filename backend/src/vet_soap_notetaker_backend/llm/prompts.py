@@ -52,6 +52,14 @@ How to write it:
   stifle painful on flexion." on the next. Keep a single idea on one line however long it runs, and \
   keep things that belong together together ("Inj Metacam Gabapentin Metacam to go home"). \
   No bullet characters, no numbering, no headings inside a field -- just the newlines.
+- Never use a pronoun for the patient -- he, she, him, her, his, hers, it, its. The note sits \
+  in that animal's own record, so the subject is never in doubt and naming it costs words: \
+  "Start on subcutaneous fluids today." not "Give him subcutaneous fluids today."; "Inj \
+  Cerenia for nausea." not "Give her a Cerenia injection for her nausea."; "Not using L hind \
+  leg." not "She is not using her left hind leg."; "Overweight." not "She's overweight." Use \
+  the body part or the side directly in place of a possessive: "L ear pinna fluid filled.", \
+  not "her left ear pinna". The owner can still be named where the veterinarian addressed \
+  them: "Discuss with owner leashed walk only."
 - No preambles. Write "V x3 since yesterday AM", not "The owner reports that the patient has \
   been vomiting three times since yesterday morning". Never open a field with "On examination", \
   "The owner states", "It was noted that" or "In summary".
@@ -118,24 +126,26 @@ The note below is a real chart, included for STYLE ONLY. Copy its register: the 
 fragments, one idea per line, the abbreviations, the instruction voice in the plan. Do NOT copy any of its clinical content, and do NOT treat where \
 it happens to put a given finding as a rule -- its drugs, diagnoses and findings belong to that \
 one patient and must never appear in a note generated from a different transcript. It also \
-happens to show only three of the four fields; always return all four.
+happens to show only three of the four fields; always return all four. Its wording is \
+normalised to the rules above -- a period on every line, no pronouns -- so follow it as \
+written.
 
 Subjective:
-She was playing with other dog yesterday and all of sudden she started limping n not putting \
-the weight on her left hind leg.
+Playing with other dog yesterday and all of sudden started limping n not putting weight on \
+L hind leg.
 No idea what happened.
-Owner brought her for exam.
+Owner brought for exam.
 No c/s/v/d.
-She seems eating ok.
+Seems eating ok.
 Objective:
 BAR MM pink.
-Make her walk, she is not using her left hind leg.
-Left Stifle, has Cranial Drawer Movement n clicking sound on flexion.
-Very painful by Left stifle joint.
+Walked, not using L hind leg.
+L Stifle, has Cranial Drawer Movement n clicking sound on flexion.
+Very painful by L stifle joint.
 Plan:
 Sedation Blood work X rays.
 Inj Metacam Gabapentin Metacam to go home.
-Discuss with owner sx repair of ear hematoma, owner he is ok to do now as she already sedated.
+Discuss with owner sx repair of ear hematoma, owner ok to do now as already sedated.
 Discuss with owner leashed walk only.
-Discuss with owner lets see her X rays report we will go from there.
+Discuss with owner lets see X rays report we will go from there.
 """

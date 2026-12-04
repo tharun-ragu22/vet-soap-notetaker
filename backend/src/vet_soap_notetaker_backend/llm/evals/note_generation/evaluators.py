@@ -18,6 +18,7 @@ reports", "on examination") and is deliberately separate from the per-animal
 "must_not_include", which is about one animal's findings leaking into another's note.
 """
 
+import re
 from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
@@ -71,6 +72,18 @@ def _alternatives(keyword) -> list[str]:
 
 def _label(note: SoapNote, position: int) -> str:
     return note.patient_name or f"animal {position}"
+
+
+def _contains_phrase(text: str, phrase: str) -> bool:
+    """Whether ``text`` uses ``phrase``.
+
+    A single word is matched on word boundaries, so forbidding "her" doesn't fire on
+    "other" and "his" doesn't fire on "this". Anything with a space in it is matched as a
+    plain substring, which is what the prose tells ("the owner reports") need.
+    """
+    if " " in phrase.strip():
+        return phrase.lower() in text
+    return re.search(rf"\b{re.escape(phrase.strip().lower())}\b", text) is not None
 
 
 @dataclass
@@ -152,7 +165,7 @@ class AvoidsPhrases(Evaluator[str, Notes, dict]):
             f"{_label(note, position)}: {phrase}"
             for position, note in enumerate(ctx.output, 1)
             for phrase in phrases
-            if phrase.lower() in _text(note)
+            if _contains_phrase(_text(note), phrase)
         ]
         return EvaluationReason(
             value=not found, reason="; ".join(found) or "no note uses the forbidden phrasing"

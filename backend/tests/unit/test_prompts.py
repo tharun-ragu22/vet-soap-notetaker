@@ -98,3 +98,10 @@ def test_prompt_ends_every_line_with_a_period():
     # Fragments still need terminal punctuation: the period marks where a thought ends.
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "end every line with a period" in prompt
+
+
+def test_prompt_drops_pronouns_for_the_patient():
+    # The note is filed in that animal's own record, so "Give him SQ fluids" is two words
+    # longer than "Start SQ fluids" and says nothing more.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never use a pronoun for the patient" in prompt

@@ -238,3 +238,25 @@ def test_there_are_cases_for_abbreviating_longhand_and_for_keeping_drug_names():
 
     assert "abbreviates_dictated_longhand" in names
     assert "drug_names_survive_abbreviation" in names
+
+
+def test_a_single_word_must_avoid_entry_matches_on_word_boundaries():
+    # "her" must not fire on "other", and "his" must not fire on "this" -- but a bare
+    # pronoun has to be caught wherever it sits, including at the start of a line.
+    metadata = {"must_avoid": ["her", "his"]}
+
+    clean = _note(subjective="Playing with other dog.\nThis AM, not weight bearing.")
+    assert AvoidsPhrases().evaluate(_ctx([clean], metadata)).value is True
+
+    for text in ("Not using her left hind leg.", "her left ear is swollen.",
+                 "Owner says\nHis appetite is down."):
+        result = AvoidsPhrases().evaluate(_ctx([_note(subjective=text)], metadata))
+        assert result.value is False, text
+
+
+def test_multi_word_must_avoid_entries_still_match_as_substrings():
+    # Phrases keep the old behaviour, including mid-sentence.
+    metadata = {"must_avoid": ["the owner reports"]}
+    note = _note(subjective="Vomiting, and the owner reports anorexia.")
+
+    assert AvoidsPhrases().evaluate(_ctx([note], metadata)).value is False

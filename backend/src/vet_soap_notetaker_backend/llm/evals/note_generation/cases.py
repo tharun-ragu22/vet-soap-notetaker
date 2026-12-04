@@ -24,6 +24,13 @@ from pydantic_evals import Case
 # These are the mechanically checkable half of "every clause is there for a reason"; the
 # judgement half is run.py's JUDGE_RUBRIC, since no substring check can tell whether a
 # clause earned its place.
+# Pronouns for the patient. The note is filed in that animal's own record, so "Give him SQ
+# fluids" is two words longer than "Start SQ fluids" and says nothing more. Single words, so
+# AvoidsPhrases matches them on word boundaries -- "her" must not fire on "other". "it" and
+# "its" are left out deliberately: the prompt forbids them for the patient, but they are too
+# common in a legitimate instruction ("clean it out, send home with ear meds") to forbid here.
+PATIENT_PRONOUNS = ["he", "she", "him", "her", "his", "hers"]
+
 PROSE_TELLS = [
     "the owner reports",
     "the owner states",
@@ -33,7 +40,7 @@ PROSE_TELLS = [
     "it is recommended that",
     "appears to be",
     "it was noted that",
-]
+] + PATIENT_PRONOUNS
 
 CASES = [
     Case(
