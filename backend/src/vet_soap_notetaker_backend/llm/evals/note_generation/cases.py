@@ -404,7 +404,8 @@ CASES = [
         metadata={
             "category": "geriatric_comorbid",
             # "drinking more water" is what was said.
-            "must_avoid": PROSE_TELLS + ["polydipsia", "PU/PD", "PD/PU"],
+            "must_avoid": PROSE_TELLS
+            + ["polydipsia", "PU/PD", "PD/PU", "14-year-old", "domestic shorthair"],
             "must_include": {
                 "subjective": [
                     ["drinking more", "water intake", "drinking"],
@@ -487,7 +488,8 @@ CASES = [
         metadata={
             "category": "geriatric_comorbid_long",
             # "drinking more water" is what was said.
-            "must_avoid": PROSE_TELLS + ["polydipsia", "PU/PD", "PD/PU"],
+            "must_avoid": PROSE_TELLS
+            + ["polydipsia", "PU/PD", "PD/PU", "14-year-old", "domestic shorthair"],
             "must_include": {
                 "subjective": [
                     ["drinking more", "water intake", "drinking"],
@@ -627,7 +629,7 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed"],
             "must_include": {
                 "subjective": [["lameness", "lame"]],
                 "objective": ["31.5", "drawer"],
@@ -676,7 +678,7 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation_long",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed"],
             "must_include": {
                 "subjective": [["lameness", "lame"], "squirrel"],
                 "objective": ["31.5", "drawer", "crepitus"],
@@ -684,6 +686,8 @@ CASES = [
                 "plan": [
                     "carprofen", "gabapentin", "tplo",
                     ["radiographs", "rads", "x-ray", "xray"],
+                    # the vet reasoned from the breed, so that survives the signalment rule
+                    "breed",
                 ],
             },
         },

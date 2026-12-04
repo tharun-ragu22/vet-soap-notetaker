@@ -60,3 +60,11 @@ def test_prompt_only_abbreviates_what_was_actually_said():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "only abbreviate" in prompt
     assert "looking good" in prompt
+
+
+def test_prompt_leaves_the_patients_signalment_out_of_the_note():
+    # AVImark's patient profile already holds age, breed, sex and species, and the note is
+    # filed inside that profile -- restating it is the same redundancy as the patient name.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "signalment" in prompt
+    assert "breed" in prompt

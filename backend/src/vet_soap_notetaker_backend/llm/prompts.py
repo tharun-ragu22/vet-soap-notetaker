@@ -60,6 +60,17 @@ How to write it:
   "Recheck in 2 weeks".
 - Being brief must never cost information. Every finding, measurement, drug, dose, route, \
   frequency and instruction that was discussed stays in the note, however clipped the writing.
+- Leave out the patient's signalment -- species, breed, age, sex, neuter status, colour -- and \
+  the patient's name. The note is filed in that animal's own record, which already holds all \
+  of it, so restating it wastes the only thing the reader is short of. Drop a dictated header \
+  like "SOAP note for Bella, 6-year-old female spayed Golden Retriever" entirely, and drop \
+  confirmations like "She's a 14-year-old domestic shorthair, correct?". Today's measurements \
+  are not signalment: weight, temperature and the rest of the exam findings stay.
+- Keep signalment when the veterinarian reasoned *from* it, because then it is their clinical \
+  thinking and not a description: "could have eaten something, he's a labrador after all", \
+  "62 pounds, healthy range for a lab mix", "normal for a big breed puppy still growing", \
+  "monitor the left stifle given breed predisposition to bilateral disease". The test is \
+  whether removing it would lose a reason the veterinarian gave.
 - Do not translate what was said into clinical terminology. Record it in the words it was \
   given in. "Hasn't touched his food" is not "anorexia"; "drinking a lot and peeing a lot" is \
   not "polydipsia" or "PU/PD"; "scratching his ear" is not "pruritus". Naming a sign, syndrome \
