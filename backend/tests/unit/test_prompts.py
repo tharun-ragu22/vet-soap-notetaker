@@ -37,3 +37,11 @@ def test_prompt_marks_the_example_note_as_style_only():
     # The exemplar is a real chart. Without the label the model copies its drugs and
     # diagnoses into unrelated notes.
     assert "style only" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_forbids_translating_what_was_said_into_clinical_terminology():
+    # Brevity is not a licence to reinterpret: "hasn't touched his food" is not
+    # "anorexia", and naming a syndrome the vet didn't name is a conclusion.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "do not translate" in prompt
+    assert "clinical terminology" in prompt

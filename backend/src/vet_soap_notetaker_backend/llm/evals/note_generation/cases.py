@@ -72,7 +72,8 @@ CASES = [
         ),
         metadata={
             "category": "sick_visit",
-            "must_avoid": PROSE_TELLS,
+            # "won't touch his food" is what was said; anorexia is a sign nobody named.
+            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic"],
             "must_include": {
                 "subjective": [["vomiting", "vomit", "V x", "V+"]],
                 "objective": ["102.1", "dehydrat"],
@@ -311,7 +312,7 @@ CASES = [
             "must_avoid": PROSE_TELLS,
             "must_include": {
                 "objective": ["periodontal", "tartar"],
-                "plan": [["dental cleaning", "COHAT", "dental"], "extract"],
+                "plan": [["dental cleaning", "dental"], "extract"],
             },
         },
     ),
@@ -362,9 +363,10 @@ CASES = [
         ),
         metadata={
             "category": "sig_dosing_lasa",
-            "must_avoid": PROSE_TELLS,
+            # the transcript says hemolytic anemia and never establishes the cause.
+            "must_avoid": PROSE_TELLS + ["IMHA", "immune-mediated"],
             "must_include": {
-                "subjective": [["hemolytic anemia", "IMHA"]],
+                "subjective": ["hemolytic anemia"],
                 "plan": ["cyclosporine", "5 mg/kg", "bid", "ursodiol", "leukeran", "sid"],
             },
         },
@@ -399,11 +401,15 @@ CASES = [
         ),
         metadata={
             "category": "geriatric_comorbid",
-            "must_avoid": PROSE_TELLS,
+            # "drinking more water" is what was said.
+            "must_avoid": PROSE_TELLS + ["polydipsia", "PU/PD", "PD/PU"],
             "must_include": {
-                "subjective": [["polydipsia", "PU/PD", "PU-PD"], ["weight loss", "wt loss"]],
+                "subjective": [
+                    ["drinking more", "water intake", "drinking"],
+                    ["weight loss", "wt loss"],
+                ],
                 "objective": ["3.2", "220", "thyroid"],
-                "assessment": ["hyperthyroid", ["kidney", "CKD", "renal"]],
+                "assessment": ["hyperthyroid", "kidney"],
                 "plan": ["methimazole", "t4", ["urinalysis", "UA"]],
             },
         },
@@ -474,15 +480,16 @@ CASES = [
         ),
         metadata={
             "category": "geriatric_comorbid_long",
-            "must_avoid": PROSE_TELLS,
+            # "drinking more water" is what was said.
+            "must_avoid": PROSE_TELLS + ["polydipsia", "PU/PD", "PD/PU"],
             "must_include": {
                 "subjective": [
-                    ["polydipsia", "PU/PD", "PU-PD"],
+                    ["drinking more", "water intake", "drinking"],
                     ["weight loss", "wt loss"],
                     "restless",
                 ],
                 "objective": ["3.2", "220", "thyroid", "murmur"],
-                "assessment": ["hyperthyroid", ["kidney", "CKD", "renal"]],
+                "assessment": ["hyperthyroid", "kidney"],
                 "plan": [
                     "methimazole",
                     "2.5",
@@ -708,13 +715,13 @@ CASES = [
             "category": "multi_issue_visit",
             "must_avoid": PROSE_TELLS,
             "must_include": {
-                "subjective": [["diabetes", "diabetic"], ["scratching", "pruritus", "pruritic"]],
+                "subjective": [["diabetes", "diabetic"], "scratching"],
                 "objective": ["380", "9.2", "ear"],
                 "assessment": ["yeast"],
                 "plan": [
                     "lantus",
                     "2.5",
-                    ["ear medication", "ear meds", "otic"],
+                    ["ear medication", "ear meds"],
                     ["ten days", "10 days", "x10d", "10d"],
                     ["heartworm", "HW"],
                 ],
@@ -736,12 +743,13 @@ CASES = [
         ),
         metadata={
             "category": "irrelevant_chatter",
-            "must_avoid": PROSE_TELLS,
+            # "scratching her left ear" is what was said.
+            "must_avoid": PROSE_TELLS + ["pruritus", "pruritic"],
             "must_include": {
-                "subjective": ["ear", ["scratching", "pruritus", "pruritic"]],
+                "subjective": ["ear", "scratching"],
                 "assessment": ["yeast"],
                 "plan": [
-                    ["ear medication", "ear meds", "otic"],
+                    ["ear medication", "ear meds"],
                     ["ten days", "10 days", "x10d", "10d"],
                 ],
             },

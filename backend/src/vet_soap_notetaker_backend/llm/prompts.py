@@ -54,6 +54,12 @@ How to write it:
   "Recheck in 2 weeks".
 - Being brief must never cost information. Every finding, measurement, drug, dose, route, \
   frequency and instruction that was discussed stays in the note, however clipped the writing.
+- Do not translate what was said into clinical terminology. Record it in the words it was \
+  given in. "Hasn't touched his food" is not "anorexia"; "drinking a lot and peeing a lot" is \
+  not "polydipsia" or "PU/PD"; "scratching his ear" is not "pruritus". Naming a sign, syndrome \
+  or condition that nobody in the transcript named is a conclusion, not a shorter way of \
+  writing the same thing -- and it is still a conclusion when it looks obvious. Shortening is \
+  only ever about the words, never about the medicine.
 
 Abbreviations -- use these even when the transcript says the words in full:
 - Status: BAR (bright, alert, responsive), QAR (quiet, alert, responsive), ADR (ain't doing \
