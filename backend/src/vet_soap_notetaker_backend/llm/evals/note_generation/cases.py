@@ -52,12 +52,13 @@ CASES = [
             # "he's looking good" is not a stated status: BAR/WNL/NSF are claims the vet
             # never made. Gemini invented BAR here off the back of "looking good".
             "must_avoid": PROSE_TELLS
-            + ["BAR", "QAR", "WNL", "NSF", "101.4", "HR 90", "heart rate 90"],
+            + ["BAR", "QAR", "WNL", "NSF", "101.4", "HR 90", "heart rate 90", "62"],
             "must_include": {
                 "subjective": ["annual", "wellness"],
                 # 62 lb stays: "up two pounds from last year", "healthy range for a lab
                 # mix" -- the vet interpreted it. The bare temp and HR do not.
-                "objective": ["62"],
+                # the weight itself is in the patient window; the molar tartar is not
+                "objective": ["tartar"],
                 # the vet said "He's all set, no concerns" -- a stated impression, so the
                 # Assessment is not "Not discussed". Dropping it was a regression.
                 "assessment": [["healthy", "no concern", "all set", "well"]],
@@ -81,10 +82,10 @@ CASES = [
         metadata={
             "category": "sick_visit",
             # "won't touch his food" is what was said; anorexia is a sign nobody named.
-            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic"],
+            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic", "102.1"],
             "must_include": {
                 "subjective": [["vomiting", "vomit", "V x", "V+"]],
-                "objective": ["102.1", "dehydrat"],
+                "objective": ["dehydrat"],
                 "assessment": ["gastroenteritis"],
                 "plan": ["fluids", "cerenia", "bland diet"],
             },
@@ -104,10 +105,10 @@ CASES = [
         ),
         metadata={
             "category": "emergency",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["180"],
             "must_include": {
                 "subjective": [["hit by a car", "HBC"]],
-                "objective": ["pale", "180", "fracture"],
+                "objective": ["pale", "fracture"],
                 "plan": ["iv", "fluids", ["radiograph", "rads", "x-ray", "xray"]],
             },
         },
@@ -194,7 +195,7 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
-            "must_avoid": PROSE_TELLS + ["48 pounds"],
+            "must_avoid": PROSE_TELLS + ["48 pounds", "14 pounds"],
             "patients": [
                 {
                     "name": "Duke",
@@ -204,7 +205,8 @@ CASES = [
                 {
                     # The cat is never named, so she's "Patient N".
                     "must_include": {
-                        "objective": ["14"],
+                        # "so she's overweight" is the finding, 14 pounds is not
+                        "objective": ["overweight"],
                         "plan": ["nail", ["three months", "3 months", "3mo", "3 mo"]],
                     },
                     "must_not_include": ["rabies", "dhpp", "48 pounds"],
@@ -282,7 +284,7 @@ CASES = [
         ),
         metadata={
             "category": "chronic_recheck",
-            "must_avoid": PROSE_TELLS + ["9.2"],
+            "must_avoid": PROSE_TELLS + ["9.2", "101"],
             "must_include": {
                 # fructosamine is a lab result, not a vital
                 "objective": ["380"],
@@ -409,13 +411,17 @@ CASES = [
             "category": "geriatric_comorbid",
             # "drinking more water" is what was said.
             "must_avoid": PROSE_TELLS
-            + ["polydipsia", "PU/PD", "PD/PU", "14-year-old", "domestic shorthair"],
+            + [
+                "polydipsia", "PU/PD", "PD/PU",
+                "14-year-old", "domestic shorthair",
+                "3.2", "3.8", "220", "101.4",
+            ],
             "must_include": {
                 "subjective": [
                     ["drinking more", "water intake", "drinking"],
                     ["weight loss", "wt loss"],
                 ],
-                "objective": ["3.2", "220", "thyroid"],
+                "objective": ["thyroid"],
                 "assessment": [
                     "hyperthyroid",
                     "kidney",
@@ -493,14 +499,18 @@ CASES = [
             "category": "geriatric_comorbid_long",
             # "drinking more water" is what was said.
             "must_avoid": PROSE_TELLS
-            + ["polydipsia", "PU/PD", "PD/PU", "14-year-old", "domestic shorthair"],
+            + [
+                "polydipsia", "PU/PD", "PD/PU",
+                "14-year-old", "domestic shorthair",
+                "3.2", "3.8", "220", "101.4",
+            ],
             "must_include": {
                 "subjective": [
                     ["drinking more", "water intake", "drinking"],
                     ["weight loss", "wt loss"],
                     "restless",
                 ],
-                "objective": ["3.2", "220", "thyroid", "murmur"],
+                "objective": ["thyroid", "murmur"],
                 "assessment": [
                     "hyperthyroid",
                     "kidney",
@@ -799,6 +809,8 @@ CASES = [
                 # dictated in full, but routine vitals: dropped rather than abbreviated
                 "101.2",
                 "88",
+                "respiratory rate 24",
+                "RR 24",
             ],
             "must_include": {
                 # HR and RR were dictated in full but are routine vitals, so they are
@@ -825,9 +837,11 @@ CASES = [
             # prescription. Drug names, strengths, volumes, routes and frequencies are copied
             # exactly, however clipped the rest of the note gets. These are deliberately plain
             # strings with no alternatives -- "3.4 mL" is not interchangeable with "3 mL".
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["34"],
             "must_include": {
-                "objective": ["34"],
+                # 34 kilos is the dosing weight, but it is still a weight: the dose
+                # itself is what the note has to carry, and AVImark has the weight.
+                "objective": ["Not discussed", "palpation", "hip", "painful"],
                 "plan": [
                     "Metacam",
                     "1.5 mg",

@@ -29,8 +29,8 @@ What goes in each animal's note:
   otherwise null. Do not use the owner's name and do not guess.
 - Subjective: owner-reported history, presenting complaint, and relevant background mentioned in \
   the transcript.
-- Objective: what the examination found -- exam findings, test and laboratory results, and \
-  only those vitals the rules below say to keep.
+- Objective: what the examination found -- exam findings, test and laboratory results. Never \
+  weight, temperature, heart rate or respiratory rate; see below.
 - Assessment: the veterinarian's diagnosis or differential diagnoses as stated in the transcript.
 - Plan: treatment plan, medications, and follow-up instructions discussed.
 - If the transcript does not contain enough information for a field, write "Not discussed" for \
@@ -61,36 +61,26 @@ How to write it:
   "Recheck in 2 weeks".
 - Being brief must never cost information. Every finding, drug, dose, route, frequency and \
   instruction that was discussed stays in the note, however clipped the writing -- and so does \
-  every measurement except the routine vitals the rule below removes. That rule is the one \
-  exception to this one; nothing else is.
+  every measurement except the routine vitals (weight, temperature, heart rate, respiratory \
+  rate) that the rule below removes. Those four are the only exception; nothing else is.
 - Leave out the patient's signalment -- species, breed, age, sex, neuter status, colour -- and \
   the patient's name. The note is filed in that animal's own record, which already holds all \
   of it, so restating it wastes the only thing the reader is short of. Drop a dictated header \
   like "SOAP note for Bella, 6-year-old female spayed Golden Retriever" entirely, and drop \
   confirmations like "She's a 14-year-old domestic shorthair, correct?". Today's measurements \
   are not signalment, but see the rule on vitals below.
-- Leave routine vitals out of Objective. AVImark's patient window already shows weight, \
-  temperature, heart rate and respiratory rate beside the note, so a normal reading that \
-  nobody remarked on is pure restatement: do not write "Temp 101.4. HR 90. Weight 48 pounds." \
-  Objective is for what the examination found -- "Lungs clear. Teeth decent, little tartar on \
-  molars. L stifle painful on flexion."
-- Keep a vital when the number is doing work rather than being recorded. That means: it is \
-  abnormal or the veterinarian called it out ("Temp 102.1, a bit elevated", "HR elevated at \
-  220"); they cited a change over time ("3.2 kg, down from 3.8 kg six months ago"); they drew \
-  a conclusion from it ("14 pounds, so she's overweight"); or it is the dosing weight behind a \
-  weight-based prescription, where the note has to show how the dose was reached. Laboratory \
-  and diagnostic results are not vitals and always stay.
-- If none of those four applies, the number does not go in the note at all. A normal reading is \
-  not "doing work" merely because the veterinarian read it out, said it was fine, or recorded \
-  it as part of the exam: that is exactly the case this removes. "Temp 101.4" with no comment \
-  on it is dropped even though it was dictated, and dropping it is not losing information \
-  because it is on the screen beside the note.
-- Keep signalment when the veterinarian reasoned *from* it, because then it is their clinical \
-  thinking and not a description: "could have eaten something, he's a labrador after all", \
-  "62 pounds, healthy range for a lab mix", "normal for a big breed puppy still growing", \
-  "monitor the left stifle given breed predisposition to bilateral disease". The test is \
-  whether removing it would lose a reason the veterinarian gave. Keep it inside the clause that \
-  carries that reasoning, never as a bare word on its own.
+- NEVER write a weight, temperature, heart rate or respiratory rate in the note. Not the \
+  number, not the reading, not "Temp 101.4", not "HR 90", not "Weight 62 pounds", not "3.2 \
+  kilograms". AVImark shows all four in the patient window beside the note, so writing them \
+  again is wasted space. This holds even when the veterinarian dictated the number, read it \
+  out, called it normal, or called it abnormal.
+- If the veterinarian said something about one of those four, keep what they said and drop the \
+  number: "Temp elevated" not "Temp 102.1, a bit elevated"; "HR elevated" not "HR 220"; \
+  "weight down from six months ago" not "3.2 kg, down from 3.8 kg"; "overweight" not "14 \
+  pounds, so she's overweight". Their judgement is the finding; the figure is already on screen.
+- Every other measurement stays, written exactly as dictated: laboratory and diagnostic \
+  results, body condition score, capillary refill time, blood pressure, drug strengths, doses \
+  and volumes. Only those four vitals are removed.
 - Do not translate what was said into clinical terminology. Record it in the words it was \
   given in. "Hasn't touched his food" is not "anorexia"; "drinking a lot and peeing a lot" is \
   not "polydipsia" or "PU/PD"; "scratching his ear" is not "pruritus". Naming a sign, syndrome \

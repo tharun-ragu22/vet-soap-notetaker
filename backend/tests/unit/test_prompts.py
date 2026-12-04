@@ -71,11 +71,13 @@ def test_prompt_leaves_the_patients_signalment_out_of_the_note():
 
 
 def test_prompt_leaves_routine_vitals_out_of_the_objective():
-    # AVImark's patient window shows weight, temp and heart rate beside the note, so a
-    # normal reading nobody commented on is pure restatement.
+    # AVImark's patient window shows all four beside the note. This started as a rule with
+    # four exceptions for "a vital doing work", and the model used them to keep everything --
+    # so it is now absolute, and the test holds it that way.
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "patient window" in prompt
-    assert "dosing weight" in prompt
+    assert "never write a weight, temperature, heart rate or respiratory rate" in prompt
+    assert "dosing weight" not in prompt
 
 
 def test_the_keep_every_measurement_rule_exempts_routine_vitals():
