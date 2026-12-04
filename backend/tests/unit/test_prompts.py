@@ -68,3 +68,11 @@ def test_prompt_leaves_the_patients_signalment_out_of_the_note():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "signalment" in prompt
     assert "breed" in prompt
+
+
+def test_prompt_leaves_routine_vitals_out_of_the_objective():
+    # AVImark's patient window shows weight, temp and heart rate beside the note, so a
+    # normal reading nobody commented on is pure restatement.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "patient window" in prompt
+    assert "dosing weight" in prompt

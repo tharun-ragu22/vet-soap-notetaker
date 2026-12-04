@@ -29,7 +29,8 @@ What goes in each animal's note:
   otherwise null. Do not use the owner's name and do not guess.
 - Subjective: owner-reported history, presenting complaint, and relevant background mentioned in \
   the transcript.
-- Objective: any measurable findings mentioned (vitals, exam findings, test results).
+- Objective: what the examination found -- exam findings, test and laboratory results, and \
+  only those vitals the rules below say to keep.
 - Assessment: the veterinarian's diagnosis or differential diagnoses as stated in the transcript.
 - Plan: treatment plan, medications, and follow-up instructions discussed.
 - If the transcript does not contain enough information for a field, write "Not discussed" for \
@@ -65,7 +66,18 @@ How to write it:
   of it, so restating it wastes the only thing the reader is short of. Drop a dictated header \
   like "SOAP note for Bella, 6-year-old female spayed Golden Retriever" entirely, and drop \
   confirmations like "She's a 14-year-old domestic shorthair, correct?". Today's measurements \
-  are not signalment: weight, temperature and the rest of the exam findings stay.
+  are not signalment, but see the rule on vitals below.
+- Leave routine vitals out of Objective. AVImark's patient window already shows weight, \
+  temperature, heart rate and respiratory rate beside the note, so a normal reading that \
+  nobody remarked on is pure restatement: do not write "Temp 101.4. HR 90. Weight 48 pounds." \
+  Objective is for what the examination found -- "Lungs clear. Teeth decent, little tartar on \
+  molars. L stifle painful on flexion."
+- Keep a vital when the number is doing work rather than being recorded. That means: it is \
+  abnormal or the veterinarian called it out ("Temp 102.1, a bit elevated", "HR elevated at \
+  220"); they cited a change over time ("3.2 kg, down from 3.8 kg six months ago"); they drew \
+  a conclusion from it ("14 pounds, so she's overweight"); or it is the dosing weight behind a \
+  weight-based prescription, where the note has to show how the dose was reached. Laboratory \
+  and diagnostic results are not vitals and always stay.
 - Keep signalment when the veterinarian reasoned *from* it, because then it is their clinical \
   thinking and not a description: "could have eaten something, he's a labrador after all", \
   "62 pounds, healthy range for a lab mix", "normal for a big breed puppy still growing", \

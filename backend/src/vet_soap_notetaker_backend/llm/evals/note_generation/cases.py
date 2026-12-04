@@ -51,10 +51,13 @@ CASES = [
             "category": "routine",
             # "he's looking good" is not a stated status: BAR/WNL/NSF are claims the vet
             # never made. Gemini invented BAR here off the back of "looking good".
-            "must_avoid": PROSE_TELLS + ["BAR", "QAR", "WNL", "NSF"],
+            "must_avoid": PROSE_TELLS
+            + ["BAR", "QAR", "WNL", "NSF", "101.4", "HR 90", "heart rate 90"],
             "must_include": {
                 "subjective": ["annual", "wellness"],
-                "objective": ["62", "101.4", ["HR", "heart rate"]],
+                # 62 lb stays: "up two pounds from last year", "healthy range for a lab
+                # mix" -- the vet interpreted it. The bare temp and HR do not.
+                "objective": ["62"],
                 "plan": ["dhpp", "rabies"],
             },
         },
@@ -120,7 +123,7 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["11 pounds"],
             "patients": [
                 {
                     "name": "Whiskers",
@@ -132,7 +135,7 @@ CASES = [
                 },
                 {
                     "name": "Tom",
-                    "must_include": {"objective": ["11"], "plan": ["rabies"]},
+                    "must_include": {"plan": ["rabies"]},
                     "must_not_include": ["dermatitis", "anti-itch"],
                 },
             ],
@@ -154,12 +157,11 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["101.8", "101.2"],
             "patients": [
                 {
                     "name": "Bella",
                     "must_include": {
-                        "objective": ["101.8"],
                         "assessment": ["otitis"],
                         "plan": ["otomax", "simparica"],
                     },
@@ -168,7 +170,6 @@ CASES = [
                 {
                     "name": "Max",
                     "must_include": {
-                        "objective": ["101.2"],
                         "assessment": [["laceration", "lac"]],
                         "plan": ["carprofen", "simparica"],
                     },
@@ -190,11 +191,11 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["48 pounds"],
             "patients": [
                 {
                     "name": "Duke",
-                    "must_include": {"objective": ["48"], "plan": ["rabies", "dhpp"]},
+                    "must_include": {"plan": ["rabies", "dhpp"]},
                     "must_not_include": ["14 pounds", "nail", "overweight"],
                 },
                 {
@@ -221,13 +222,12 @@ CASES = [
         ),
         metadata={
             "category": "pet_mentioned_not_examined",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["101.5"],
             "patients": [
                 {
                     "name": "Rocky",
                     "must_include": {
                         "subjective": ["cough"],
-                        "objective": ["101.5"],
                         "plan": ["harness", "hydrocodone"],
                     },
                     "must_not_include": ["kidney diet"],
@@ -279,9 +279,10 @@ CASES = [
         ),
         metadata={
             "category": "chronic_recheck",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["9.2"],
             "must_include": {
-                "objective": ["380", "9.2"],
+                # fructosamine is a lab result, not a vital
+                "objective": ["380"],
                 "plan": ["lantus", "2.5", ["six weeks", "6 weeks", "6wk", "6 wk"]],
             },
         },
@@ -540,10 +541,9 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8"],
             "must_include": {
                 "subjective": ["16", "hiking"],
-                "objective": ["24.5", "101.8"],
                 "plan": ["rabies", "dap", "leptospirosis", "lyme", "bordetella"],
             },
         },
@@ -596,10 +596,9 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise_long",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8"],
             "must_include": {
                 "subjective": ["16", "hiking", "soft stool"],
-                "objective": ["24.5", "101.8"],
                 "plan": [
                     "rabies", "dap", "leptospirosis", "lyme", "bordetella", "fecal",
                     ["heartworm", "HW"],
@@ -629,10 +628,10 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation",
-            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed"],
+            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed", "31.5"],
             "must_include": {
                 "subjective": [["lameness", "lame"]],
-                "objective": ["31.5", "drawer"],
+                "objective": ["drawer"],
                 "assessment": [["cruciate", "CCL"]],
                 "plan": ["carprofen", "gabapentin", "tplo"],
             },
@@ -678,10 +677,10 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation_long",
-            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed"],
+            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed", "31.5"],
             "must_include": {
                 "subjective": [["lameness", "lame"], "squirrel"],
-                "objective": ["31.5", "drawer", "crepitus"],
+                "objective": ["drawer", "crepitus"],
                 "assessment": [["cruciate", "CCL"], ["meniscal", "meniscus"]],
                 "plan": [
                     "carprofen", "gabapentin", "tplo",
@@ -727,10 +726,10 @@ CASES = [
         ),
         metadata={
             "category": "multi_issue_visit",
-            "must_avoid": PROSE_TELLS,
+            "must_avoid": PROSE_TELLS + ["9.2"],
             "must_include": {
                 "subjective": [["diabetes", "diabetic"], "scratching"],
-                "objective": ["380", "9.2", "ear"],
+                "objective": ["380", "ear"],
                 "assessment": ["yeast"],
                 "plan": [
                     "lantus",
@@ -794,9 +793,14 @@ CASES = [
                 "body condition score",
                 "within normal limits",
                 "no significant findings",
+                # dictated in full, but routine vitals: dropped rather than abbreviated
+                "101.2",
+                "88",
             ],
             "must_include": {
-                "objective": ["BAR", "MM", "CRT", "HR", "RR", "BCS"],
+                # HR and RR were dictated in full but are routine vitals, so they are
+                # dropped, not abbreviated. BCS stays: "right where she should be".
+                "objective": ["BAR", "MM", "CRT", "BCS"],
                 "plan": ["rabies"],
             },
         },
