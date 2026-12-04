@@ -59,8 +59,10 @@ How to write it:
 - No narrating the conversation, no closing or summarising sentence.
 - Write plan items as instructions, the way they were dictated: "Inj Metacam", "Bland diet x3d", \
   "Recheck in 2 weeks".
-- Being brief must never cost information. Every finding, measurement, drug, dose, route, \
-  frequency and instruction that was discussed stays in the note, however clipped the writing.
+- Being brief must never cost information. Every finding, drug, dose, route, frequency and \
+  instruction that was discussed stays in the note, however clipped the writing -- and so does \
+  every measurement except the routine vitals the rule below removes. That rule is the one \
+  exception to this one; nothing else is.
 - Leave out the patient's signalment -- species, breed, age, sex, neuter status, colour -- and \
   the patient's name. The note is filed in that animal's own record, which already holds all \
   of it, so restating it wastes the only thing the reader is short of. Drop a dictated header \
@@ -78,11 +80,17 @@ How to write it:
   a conclusion from it ("14 pounds, so she's overweight"); or it is the dosing weight behind a \
   weight-based prescription, where the note has to show how the dose was reached. Laboratory \
   and diagnostic results are not vitals and always stay.
+- If none of those four applies, the number does not go in the note at all. A normal reading is \
+  not "doing work" merely because the veterinarian read it out, said it was fine, or recorded \
+  it as part of the exam: that is exactly the case this removes. "Temp 101.4" with no comment \
+  on it is dropped even though it was dictated, and dropping it is not losing information \
+  because it is on the screen beside the note.
 - Keep signalment when the veterinarian reasoned *from* it, because then it is their clinical \
   thinking and not a description: "could have eaten something, he's a labrador after all", \
   "62 pounds, healthy range for a lab mix", "normal for a big breed puppy still growing", \
   "monitor the left stifle given breed predisposition to bilateral disease". The test is \
-  whether removing it would lose a reason the veterinarian gave.
+  whether removing it would lose a reason the veterinarian gave. Keep it inside the clause that \
+  carries that reasoning, never as a bare word on its own.
 - Do not translate what was said into clinical terminology. Record it in the words it was \
   given in. "Hasn't touched his food" is not "anorexia"; "drinking a lot and peeing a lot" is \
   not "polydipsia" or "PU/PD"; "scratching his ear" is not "pruritus". Naming a sign, syndrome \

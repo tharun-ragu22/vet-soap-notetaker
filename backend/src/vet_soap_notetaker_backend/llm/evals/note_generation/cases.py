@@ -58,6 +58,9 @@ CASES = [
                 # 62 lb stays: "up two pounds from last year", "healthy range for a lab
                 # mix" -- the vet interpreted it. The bare temp and HR do not.
                 "objective": ["62"],
+                # the vet said "He's all set, no concerns" -- a stated impression, so the
+                # Assessment is not "Not discussed". Dropping it was a regression.
+                "assessment": [["healthy", "no concern", "all set", "well"]],
                 "plan": ["dhpp", "rabies"],
             },
         },

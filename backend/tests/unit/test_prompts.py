@@ -76,3 +76,10 @@ def test_prompt_leaves_routine_vitals_out_of_the_objective():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "patient window" in prompt
     assert "dosing weight" in prompt
+
+
+def test_the_keep_every_measurement_rule_exempts_routine_vitals():
+    # "Every finding, measurement ... stays in the note" overrode the vitals rule outright:
+    # a temperature is a measurement that was discussed, so the model kept all of them.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "except the routine vitals" in prompt
