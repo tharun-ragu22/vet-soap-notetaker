@@ -44,9 +44,12 @@ How to write it:
   clause adds nothing, leave it out.
 - Use sentence fragments. Complete sentences are not required and mostly not wanted. Drop \
   articles and linking verbs wherever the meaning survives without them.
+- End every line with a period, including the fragments. A thought still has an end, and the \
+  period is what marks it: "BAR MM pink." "No c/s/v/d." "Left stifle painful on flexion." \
+  Fragments are about dropping words, not punctuation.
 - One idea per line. Put a newline after each distinct idea within a field, so the field reads \
-  as a short stack of findings rather than a paragraph: "BAR MM pink" on one line, "Left stifle \
-  painful on flexion" on the next. Keep a single idea on one line however long it runs, and \
+  as a short stack of findings rather than a paragraph: "BAR MM pink." on one line, "Left \
+  stifle painful on flexion." on the next. Keep a single idea on one line however long it runs, and \
   keep things that belong together together ("Inj Metacam Gabapentin Metacam to go home"). \
   No bullet characters, no numbering, no headings inside a field -- just the newlines.
 - No preambles. Write "V x3 since yesterday AM", not "The owner reports that the patient has \
@@ -120,18 +123,19 @@ happens to show only three of the four fields; always return all four.
 Subjective:
 She was playing with other dog yesterday and all of sudden she started limping n not putting \
 the weight on her left hind leg.
-No idea what happened Owner brought her for exam.
-No c/s/v/d
+No idea what happened.
+Owner brought her for exam.
+No c/s/v/d.
 She seems eating ok.
 Objective:
-BAR MM pink
+BAR MM pink.
 Make her walk, she is not using her left hind leg.
 Left Stifle, has Cranial Drawer Movement n clicking sound on flexion.
 Very painful by Left stifle joint.
 Plan:
 Sedation Blood work X rays.
 Inj Metacam Gabapentin Metacam to go home.
-Discuss with owner sx repair of ear hematoma, owner he is ok to do now as she already sedated
-Discuss with owner leashed walk only
+Discuss with owner sx repair of ear hematoma, owner he is ok to do now as she already sedated.
+Discuss with owner leashed walk only.
 Discuss with owner lets see her X rays report we will go from there.
 """

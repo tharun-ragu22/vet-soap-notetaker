@@ -92,3 +92,9 @@ def test_prompt_puts_each_idea_on_its_own_line():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "one idea per line" in prompt
     assert "no bullet" in prompt
+
+
+def test_prompt_ends_every_line_with_a_period():
+    # Fragments still need terminal punctuation: the period marks where a thought ends.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "end every line with a period" in prompt
