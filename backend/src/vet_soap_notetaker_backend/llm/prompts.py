@@ -49,7 +49,13 @@ How to write it:
 - No preambles. Write "V x3 since yesterday AM", not "The owner reports that the patient has \
   been vomiting three times since yesterday morning". Never open a field with "On examination", \
   "The owner states", "It was noted that" or "In summary".
-- No hedging, no narrating the conversation, no closing or summarising sentence.
+- Cut filler, never certainty. Drop empty qualifiers ("it would appear that", "somewhat"), \
+  but keep the veterinarian's own degree of confidence exactly as strong or as weak as they \
+  made it. "Strongly suggest hyperthyroidism" does not become "Hyperthyroidism"; "could be \
+  dietary indiscretion", "probably IRIS Stage 2", "points toward", "suspect" and "r/o" all \
+  survive. The veterinarian's uncertainty is itself clinical information: downgrading a \
+  suggestion to a diagnosis is a conclusion, not a shorter sentence.
+- No narrating the conversation, no closing or summarising sentence.
 - Write plan items as instructions, the way they were dictated: "Inj Metacam", "Bland diet x3d", \
   "Recheck in 2 weeks".
 - Being brief must never cost information. Every finding, measurement, drug, dose, route, \
@@ -61,7 +67,10 @@ How to write it:
   writing the same thing -- and it is still a conclusion when it looks obvious. Shortening is \
   only ever about the words, never about the medicine.
 
-Abbreviations -- use these even when the transcript says the words in full:
+Abbreviations -- use these even when the transcript says the words in full, but ONLY \
+abbreviate something that was actually said. BAR, QAR, ADR, WNL and NSF are claims about the \
+patient's status, so write them only when the transcript states that status: "he's looking \
+good" is not BAR, and a physical exam that was never described is not WNL.
 - Status: BAR (bright, alert, responsive), QAR (quiet, alert, responsive), ADR (ain't doing \
   right), WNL (within normal limits), NSF (no significant findings)
 - Exam: MM (mucous membranes), CRT (capillary refill time), BCS (body condition score), HR \

@@ -49,7 +49,9 @@ CASES = [
         ),
         metadata={
             "category": "routine",
-            "must_avoid": PROSE_TELLS,
+            # "he's looking good" is not a stated status: BAR/WNL/NSF are claims the vet
+            # never made. Gemini invented BAR here off the back of "looking good".
+            "must_avoid": PROSE_TELLS + ["BAR", "QAR", "WNL", "NSF"],
             "must_include": {
                 "subjective": ["annual", "wellness"],
                 "objective": ["62", "101.4", ["HR", "heart rate"]],
@@ -409,7 +411,11 @@ CASES = [
                     ["weight loss", "wt loss"],
                 ],
                 "objective": ["3.2", "220", "thyroid"],
-                "assessment": ["hyperthyroid", "kidney"],
+                "assessment": [
+                    "hyperthyroid",
+                    "kidney",
+                    ["suggest", "suspect", "probable", "possible", "point", "r/o"],
+                ],
                 "plan": ["methimazole", "t4", ["urinalysis", "UA"]],
             },
         },
@@ -489,7 +495,11 @@ CASES = [
                     "restless",
                 ],
                 "objective": ["3.2", "220", "thyroid", "murmur"],
-                "assessment": ["hyperthyroid", "kidney"],
+                "assessment": [
+                    "hyperthyroid",
+                    "kidney",
+                    ["suggest", "suspect", "probable", "possible", "point", "r/o"],
+                ],
                 "plan": [
                     "methimazole",
                     "2.5",

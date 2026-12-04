@@ -45,3 +45,18 @@ def test_prompt_forbids_translating_what_was_said_into_clinical_terminology():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "do not translate" in prompt
     assert "clinical terminology" in prompt
+
+
+def test_prompt_keeps_the_vets_clinical_uncertainty():
+    # "No hedging" made the model turn "strongly suggest hyperthyroidism" into a flat
+    # diagnosis. Stripping the vet's uncertainty is a conclusion, not brevity.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "uncertainty" in prompt
+    assert "strongly suggest" in prompt
+
+
+def test_prompt_only_abbreviates_what_was_actually_said():
+    # The model wrote BAR from "he's looking good" -- a status nobody stated.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "only abbreviate" in prompt
+    assert "looking good" in prompt
