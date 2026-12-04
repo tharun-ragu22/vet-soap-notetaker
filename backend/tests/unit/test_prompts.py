@@ -105,3 +105,10 @@ def test_prompt_drops_pronouns_for_the_patient():
     # longer than "Start SQ fluids" and says nothing more.
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "never use a pronoun for the patient" in prompt
+
+
+def test_prompt_asks_for_escaped_newlines_in_the_json():
+    # One idea per line makes every field a multi-line string. A real newline inside a
+    # JSON string is invalid JSON and loses the whole note.
+    assert "\\n" in SOAP_SYSTEM_PROMPT
+    assert "invalid json" in SOAP_SYSTEM_PROMPT.lower()

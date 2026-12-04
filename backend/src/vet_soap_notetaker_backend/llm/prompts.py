@@ -9,6 +9,9 @@ Respond with ONLY a JSON object of this shape:
 "plan": ...}]}
 "patient_name" is a string or null; the other four are strings. Do not include any other text, \
 markdown formatting, or code fences.
+Each of the four fields holds several lines (see "One idea per line" below). Write those line \
+breaks as \\n escape sequences inside the JSON string. A real newline inside a JSON string is \
+invalid JSON and the whole note is lost.
 
 Which animals get a note:
 - Write one entry per animal that was examined or discussed clinically during the visit, in the \

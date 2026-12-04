@@ -26,7 +26,13 @@ def parse_soap_notes(raw_text: str) -> list[SoapNote]:
         text = text.strip()
 
     try:
-        data = json.loads(text)
+        # strict=False allows raw control characters inside string values. Every SOAP
+        # field is now a multi-line string (one idea per line), and a model that writes
+        # those breaks as real newlines rather than \n escapes produces JSON that a
+        # strict parse rejects as an unterminated string -- throwing away a note that
+        # was otherwise complete. Six of 25 eval cases failed exactly this way. It only
+        # widens what counts as a parseable string; malformed JSON still raises.
+        data = json.loads(text, strict=False)
     except json.JSONDecodeError as exc:
         raise NoteParsingError(f"model did not return valid JSON: {exc}") from exc
     if not isinstance(data, dict):
