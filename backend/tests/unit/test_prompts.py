@@ -22,3 +22,18 @@ def test_prompt_repeats_shared_content_in_every_note():
 
 def test_prompt_prefers_one_note_when_unsure():
     assert "if unsure" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_exempts_drug_names_and_doses_from_abbreviation():
+    # Terseness must never reach the prescription: look-alike/sound-alike drug names and
+    # dosing denominators are where a shortened note could hurt a patient.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never abbreviate" in prompt
+    for exact in ("drug name", "dose", "route", "frequency"):
+        assert exact in prompt
+
+
+def test_prompt_marks_the_example_note_as_style_only():
+    # The exemplar is a real chart. Without the label the model copies its drugs and
+    # diagnoses into unrelated notes.
+    assert "style only" in SOAP_SYSTEM_PROMPT.lower()

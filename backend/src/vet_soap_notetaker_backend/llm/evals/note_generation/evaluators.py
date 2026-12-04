@@ -7,6 +7,15 @@ animal), "must_include" (SoapNote field -> substrings that field must contain) a
 "must_not_include" (substrings -- another animal's findings -- that must appear nowhere in
 this animal's note). Notes are matched to animals by name, then unnamed animals take the
 remaining notes in order.
+
+A "must_include" keyword may be a *list* instead of a string, meaning "any of these counts":
+the notes are written in clinical shorthand, so a correct note may say "V x5-6" where the case
+was written expecting "vomiting", and either spelling should score the hit.
+
+A case's top-level "must_avoid" lists phrases that must appear in *no* animal's note, checked
+by AvoidsPhrases. It's for the prose tells a terse clinical note shouldn't contain ("the owner
+reports", "on examination") and is deliberately separate from the per-animal
+"must_not_include", which is about one animal's findings leaking into another's note.
 """
 
 from dataclasses import dataclass
@@ -55,6 +64,15 @@ def _text(note: SoapNote) -> str:
     return " ".join(getattr(note, field) for field in SOAP_FIELDS).lower()
 
 
+def _alternatives(keyword) -> list[str]:
+    """One must_include entry as the list of spellings that satisfy it."""
+    return [keyword] if isinstance(keyword, str) else list(keyword)
+
+
+def _label(note: SoapNote, position: int) -> str:
+    return note.patient_name or f"animal {position}"
+
+
 @dataclass
 class PatientCount(Evaluator[str, Notes, dict]):
     """Fails unless generate() returned exactly one note per animal the case expects."""
@@ -81,6 +99,7 @@ class HasAllSoapFields(Evaluator[str, Notes, dict]):
 class FieldKeywordCoverage(Evaluator[str, Notes, dict]):
     """Fraction of every animal's must_include keywords found (case-insensitively) in the
     matching field of *that animal's* note. An animal with no note scores all misses.
+    A keyword given as a list of alternatives counts as one expectation, met by any of them.
     Cases with no must_include entries trivially score 1.0."""
 
     def evaluate(self, ctx: EvaluatorContext[str, Notes, dict]) -> float:
@@ -91,7 +110,7 @@ class FieldKeywordCoverage(Evaluator[str, Notes, dict]):
                 value = getattr(note, field).lower() if note is not None else ""
                 for keyword in keywords:
                     total += 1
-                    hits += keyword.lower() in value
+                    hits += any(alt.lower() in value for alt in _alternatives(keyword))
         return hits / total if total else 1.0
 
 
@@ -114,4 +133,27 @@ class NoCrossContamination(Evaluator[str, Notes, dict]):
             ]
         return EvaluationReason(
             value=not leaks, reason="; ".join(leaks) or "no animal's note holds another's findings"
+        )
+
+
+@dataclass
+class AvoidsPhrases(Evaluator[str, Notes, dict]):
+    """Fails if any note contains one of the case's top-level ``must_avoid`` phrases.
+
+    These are the prose tells of a note that hasn't been written as clinical shorthand --
+    "the owner reports", "on examination", "in summary" -- i.e. the mechanically checkable
+    half of "every clause is there for a reason". The judgement half is the LLMJudge rubric;
+    no substring check can tell whether a clause earned its place.
+    """
+
+    def evaluate(self, ctx: EvaluatorContext[str, Notes, dict]) -> EvaluationReason:
+        phrases = (ctx.metadata or {}).get("must_avoid") or []
+        found = [
+            f"{_label(note, position)}: {phrase}"
+            for position, note in enumerate(ctx.output, 1)
+            for phrase in phrases
+            if phrase.lower() in _text(note)
+        ]
+        return EvaluationReason(
+            value=not found, reason="; ".join(found) or "no note uses the forbidden phrasing"
         )

@@ -2,6 +2,7 @@ from pydantic_evals.evaluators import EvaluatorContext
 
 from vet_soap_notetaker_backend.llm.evals.note_generation.cases import CASES
 from vet_soap_notetaker_backend.llm.evals.note_generation.evaluators import (
+    AvoidsPhrases,
     FieldKeywordCoverage,
     HasAllSoapFields,
     NoCrossContamination,
@@ -152,3 +153,88 @@ def test_multi_animal_cases_name_their_animals_and_what_each_must_not_contain():
 
 def test_there_is_a_case_where_a_pet_is_only_mentioned():
     assert any(case.metadata.get("category") == "pet_mentioned_not_examined" for case in CASES)
+
+# --- FieldKeywordCoverage: alternatives ------------------------------------------------------
+
+
+def test_a_keyword_given_as_a_list_is_satisfied_by_any_of_its_alternatives():
+    # Teaching the model abbreviations means a correct note may say "V x5-6" where the
+    # case was written expecting "vomiting". Either spelling counts.
+    metadata = {"must_include": {"subjective": [["vomiting", "V x", "V+"]]}}
+
+    assert FieldKeywordCoverage().evaluate(_ctx([_note(subjective="V x5-6 since AM")], metadata)) == 1.0
+    assert FieldKeywordCoverage().evaluate(_ctx([_note(subjective="Vomiting since AM")], metadata)) == 1.0
+
+
+def test_a_list_keyword_misses_when_no_alternative_appears():
+    metadata = {"must_include": {"subjective": [["vomiting", "V x", "V+"]]}}
+
+    assert FieldKeywordCoverage().evaluate(_ctx([_note(subjective="Inappetent")], metadata)) == 0.0
+
+
+def test_alternatives_count_once_however_many_of_them_match():
+    # Two alternatives in one note is still one expectation met, not two.
+    metadata = {"must_include": {"plan": [["BID", "twice daily"], "Metacam"]}}
+    note = _note(plan="Metacam 1 tab PO BID (twice daily) x5d")
+
+    assert FieldKeywordCoverage().evaluate(_ctx([note], metadata)) == 1.0
+
+
+# --- AvoidsPhrases -----------------------------------------------------------------------
+
+
+def test_avoids_phrases_passes_when_no_forbidden_phrase_appears():
+    metadata = {"must_avoid": ["the owner reports", "on examination"]}
+
+    assert AvoidsPhrases().evaluate(_ctx([_note(subjective="V x3 since AM. Anorexic.")], metadata)).value is True
+
+
+def test_avoids_phrases_fails_case_insensitively_and_names_the_phrase_and_animal():
+    metadata = {"must_avoid": ["the owner reports"]}
+    wordy = _note("Bella", subjective="The Owner Reports vomiting since yesterday.")
+
+    result = AvoidsPhrases().evaluate(_ctx([wordy], metadata))
+
+    assert result.value is False
+    assert "the owner reports" in result.reason.lower()
+    assert "Bella" in result.reason
+
+
+def test_avoids_phrases_checks_every_field_and_every_animal():
+    metadata = {"must_avoid": ["in summary"]}
+    clean = _note("Bella")
+    wordy = _note("Max", plan="In summary, recheck in two weeks.")
+
+    result = AvoidsPhrases().evaluate(_ctx([clean, wordy], metadata))
+
+    assert result.value is False
+    assert "Max" in result.reason
+
+
+def test_avoids_phrases_labels_an_unnamed_animal_by_position():
+    metadata = {"must_avoid": ["on examination"]}
+    wordy = _note(objective="On examination the abdomen is soft.")
+
+    assert "animal 1" in AvoidsPhrases().evaluate(_ctx([wordy], metadata)).reason
+
+
+def test_a_case_with_nothing_to_avoid_trivially_passes():
+    assert AvoidsPhrases().evaluate(_ctx([_note()], {})).value is True
+    assert AvoidsPhrases().evaluate(_ctx([], {"must_avoid": ["in summary"]})).value is True
+
+
+# --- the cases themselves: brevity expectations ---------------------------------------------
+
+
+def test_every_case_forbids_the_prose_tells():
+    # Amending all the cases by hand is easy to do incompletely; this catches the one
+    # that got missed. "must_avoid" is whole-note, unlike per-animal "must_not_include".
+    for case in CASES:
+        assert case.metadata.get("must_avoid"), case.name
+
+
+def test_there_are_cases_for_abbreviating_longhand_and_for_keeping_drug_names():
+    names = {case.name for case in CASES}
+
+    assert "abbreviates_dictated_longhand" in names
+    assert "drug_names_survive_abbreviation" in names
