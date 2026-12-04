@@ -341,7 +341,7 @@ CASES = [
         metadata={
             "category": "lasa_drug_short",
             "must_avoid": PROSE_TELLS,
-            "must_include": {"plan": ["leukeran", "sid"]},
+            "must_include": {"plan": ["leukeran", ["sid", "once daily"]]},
         },
     ),
     Case(
@@ -355,7 +355,11 @@ CASES = [
         metadata={
             "category": "dosing_denominator_short",
             "must_avoid": PROSE_TELLS,
-            "must_include": {"plan": ["cyclosporine", "5 mg/kg", "bid"]},
+            "must_include": {"plan": [
+                "cyclosporine",
+                ["5 mg/kg", "5 milligrams per kilogram"],
+                ["bid", "twice daily"],
+            ]},
         },
     ),
     Case(
@@ -378,11 +382,19 @@ CASES = [
         ),
         metadata={
             "category": "sig_dosing_lasa",
-            # the transcript says hemolytic anemia and never establishes the cause.
-            "must_avoid": PROSE_TELLS + ["IMHA", "immune-mediated"],
+            # the transcript says "immune-mediated hemolytic anemia" in full, so that wording
+            # is what the note must carry. Only IMHA, which it never says, is forbidden.
+            "must_avoid": PROSE_TELLS + ["IMHA"],
             "must_include": {
                 "subjective": ["hemolytic anemia"],
-                "plan": ["cyclosporine", "5 mg/kg", "bid", "ursodiol", "leukeran", "sid"],
+                "plan": [
+                    "cyclosporine",
+                    ["5 mg/kg", "5 milligrams per kilogram"],
+                    ["bid", "twice daily"],
+                    "ursodiol",
+                    "leukeran",
+                    ["sid", "once daily"],
+                ],
             },
         },
     ),
