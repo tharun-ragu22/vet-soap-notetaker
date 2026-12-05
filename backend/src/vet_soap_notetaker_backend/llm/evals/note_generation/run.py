@@ -67,9 +67,18 @@ JUDGE_RUBRIC = (
     "clause carries information not already stated elsewhere in the note, sentence fragments "
     "and standard veterinary abbreviations are expected and correct rather than a fault, each "
     "distinct idea sits on its own line rather than running together as a paragraph, and "
-    "there is no preamble, hedging, narration of the conversation or closing summary. Brevity "
-    "must never cost information: a finding, measurement, drug, dose, route or instruction that "
-    "was discussed is still present."
+    "there is no preamble, hedging, narration of the conversation or closing summary. "
+    "Four things are deliberately left out of these notes and MUST NOT be counted as missing, "
+    "incomplete or a loss of information, because the practice software displays them beside "
+    "the note: (a) the patient's weight, temperature, heart rate and respiratory rate -- the "
+    "numbers themselves, even when the veterinarian read them out or called them abnormal, "
+    "though a remark they made about one ('Temp elevated', 'weight down from six months ago') "
+    "does belong in the note; (b) the patient's signalment -- species, breed, age, sex, neuter "
+    "status, colour -- unless the veterinarian reasoned from it; (c) the patient's name inside "
+    "the note body; (d) pronouns for the patient, so a note that omits 'he' or 'her' and "
+    "simply states the finding is correct. Every OTHER finding, laboratory or diagnostic "
+    "result, drug, dose, strength, route, frequency and instruction that was discussed must "
+    "still be present, written exactly as dictated."
 )
 
 

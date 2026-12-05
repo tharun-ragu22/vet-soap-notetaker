@@ -119,3 +119,15 @@ def test_prompt_forbids_inventing_a_comment_about_a_vital():
     # where there was none: "temp is 101.5" (normal, no remark) became "Temp elevated."
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "never supply a characterisation of your own" in prompt
+
+
+def test_the_judge_rubric_knows_what_the_note_deliberately_omits():
+    # The rubric said "brevity must never cost information" with no carve-out, so the judge
+    # failed notes for obeying the vitals rule -- "fails to include his specific weight of
+    # 48 pounds". A grader that contradicts the prompt costs a 90-minute CI cycle.
+    from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
+
+    rubric = JUDGE_RUBRIC.lower()
+    assert "weight, temperature, heart rate" in rubric
+    assert "signalment" in rubric
+    assert "must not be counted as missing" in rubric
