@@ -165,7 +165,7 @@ jobs:
     needs: [test-backend, changes]
     if: needs.changes.outputs.note_evals == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
 

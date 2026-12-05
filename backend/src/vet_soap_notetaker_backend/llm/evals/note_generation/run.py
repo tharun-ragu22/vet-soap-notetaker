@@ -45,6 +45,10 @@ OLLAMA_NOTE_MODEL = os.environ.get("OLLAMA_NOTE_MODEL", "gemma4:e4b")
 # enough to cover CPU-only inference (e.g. CI runners with no GPU), not just genuine latency.
 OLLAMA_EVAL_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_EVAL_TIMEOUT_SECONDS", "300"))
 
+# NOTE: this branch exists only to make CI run this suite against main's prompt and cases,
+# to get a baseline for how many cases LLMJudge fails before feat/concise-soap-notes touched
+# anything. The job is skipped unless a note-eval path changes, hence this comment. Nothing
+# about the grading differs from main; do not merge this branch.
 REQUIRED_PASS_RATE = 0.7
 
 JUDGE_RUBRIC = (
@@ -107,9 +111,12 @@ def main() -> None:
     for failure in report.failures:
         print(f"CASE ERRORED: {failure.name}: {failure.error_message}", file=sys.stderr)
     for case in report.cases:
-        failed_assertions = [name for name, result in case.assertions.items() if not result.value]
-        if failed_assertions:
-            print(f"CASE FAILED: {case.name}: {', '.join(failed_assertions)}", file=sys.stderr)
+        failed = [(name, result) for name, result in case.assertions.items() if not result.value]
+        if failed:
+            print(f"CASE FAILED: {case.name}", file=sys.stderr)
+            for name, result in failed:
+                reason = getattr(result, "reason", None)
+                print(f"    {name}: {reason or '(no reason given)'}", file=sys.stderr)
 
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "
