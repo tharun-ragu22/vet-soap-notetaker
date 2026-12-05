@@ -22,3 +22,100 @@ def test_prompt_repeats_shared_content_in_every_note():
 
 def test_prompt_prefers_one_note_when_unsure():
     assert "if unsure" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_exempts_drug_names_and_doses_from_abbreviation():
+    # Terseness must never reach the prescription: look-alike/sound-alike drug names and
+    # dosing denominators are where a shortened note could hurt a patient.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never abbreviate" in prompt
+    for exact in ("drug name", "dose", "route", "frequency"):
+        assert exact in prompt
+
+
+def test_prompt_marks_the_example_note_as_style_only():
+    # The exemplar is a real chart. Without the label the model copies its drugs and
+    # diagnoses into unrelated notes.
+    assert "style only" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_forbids_translating_what_was_said_into_clinical_terminology():
+    # Brevity is not a licence to reinterpret: "hasn't touched his food" is not
+    # "anorexia", and naming a syndrome the vet didn't name is a conclusion.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "do not translate" in prompt
+    assert "clinical terminology" in prompt
+
+
+def test_prompt_keeps_the_vets_clinical_uncertainty():
+    # "No hedging" made the model turn "strongly suggest hyperthyroidism" into a flat
+    # diagnosis. Stripping the vet's uncertainty is a conclusion, not brevity.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "uncertainty" in prompt
+    assert "strongly suggest" in prompt
+
+
+def test_prompt_only_abbreviates_what_was_actually_said():
+    # The model wrote BAR from "he's looking good" -- a status nobody stated.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "only abbreviate" in prompt
+    assert "looking good" in prompt
+
+
+def test_prompt_leaves_the_patients_signalment_out_of_the_note():
+    # AVImark's patient profile already holds age, breed, sex and species, and the note is
+    # filed inside that profile -- restating it is the same redundancy as the patient name.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "signalment" in prompt
+    assert "breed" in prompt
+
+
+def test_prompt_leaves_routine_vitals_out_of_the_objective():
+    # AVImark's patient window shows all four beside the note. This started as a rule with
+    # four exceptions for "a vital doing work", and the model used them to keep everything --
+    # so it is now absolute, and the test holds it that way.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "patient window" in prompt
+    assert "never write a weight, temperature, heart rate or respiratory rate" in prompt
+    assert "dosing weight" not in prompt
+
+
+def test_the_keep_every_measurement_rule_exempts_routine_vitals():
+    # "Every finding, measurement ... stays in the note" overrode the vitals rule outright:
+    # a temperature is a measurement that was discussed, so the model kept all of them.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "except the routine vitals" in prompt
+
+
+def test_prompt_puts_each_idea_on_its_own_line():
+    # The vet's chart reads as one idea per line, not a wall of prose.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "one idea per line" in prompt
+    assert "no bullet" in prompt
+
+
+def test_prompt_ends_every_line_with_a_period():
+    # Fragments still need terminal punctuation: the period marks where a thought ends.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "end every line with a period" in prompt
+
+
+def test_prompt_drops_pronouns_for_the_patient():
+    # The note is filed in that animal's own record, so "Give him SQ fluids" is two words
+    # longer than "Start SQ fluids" and says nothing more.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never use a pronoun for the patient" in prompt
+
+
+def test_prompt_asks_for_escaped_newlines_in_the_json():
+    # One idea per line makes every field a multi-line string. A real newline inside a
+    # JSON string is invalid JSON and loses the whole note.
+    assert "\\n" in SOAP_SYSTEM_PROMPT
+    assert "invalid json" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_forbids_inventing_a_comment_about_a_vital():
+    # Told to drop the number and keep the vet's comment, the model invented a comment
+    # where there was none: "temp is 101.5" (normal, no remark) became "Temp elevated."
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never supply a characterisation of your own" in prompt

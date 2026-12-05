@@ -8,9 +8,39 @@ substrings that should appear (case-insensitively) in that field, checked by
 evaluators.FieldKeywordCoverage. A case covering several animals lists them under "patients"
 instead, each with its own "name", "must_include" and "must_not_include" (another animal's
 findings that must stay out of this one's note); see evaluators.py.
+
+A must_include keyword may be a list of alternatives, any one of which satisfies it: the notes
+are written in clinical shorthand, so a correct note may say "3 weeks" or "CCL" where the case
+was written expecting "three weeks" or "cruciate".
+
+Every case also carries "must_avoid" (PROSE_TELLS, plus anything specific to that case), the
+phrasing a terse clinical note should never contain -- checked by evaluators.AvoidsPhrases.
 """
 
 from pydantic_evals import Case
+
+# The tells of a note written as prose instead of clinical shorthand. A vet charts
+# "V x3 since yesterday AM", not "The owner reports that the patient has been vomiting".
+# These are the mechanically checkable half of "every clause is there for a reason"; the
+# judgement half is run.py's JUDGE_RUBRIC, since no substring check can tell whether a
+# clause earned its place.
+# Pronouns for the patient. The note is filed in that animal's own record, so "Give him SQ
+# fluids" is two words longer than "Start SQ fluids" and says nothing more. Single words, so
+# AvoidsPhrases matches them on word boundaries -- "her" must not fire on "other". "it" and
+# "its" are left out deliberately: the prompt forbids them for the patient, but they are too
+# common in a legitimate instruction ("clean it out, send home with ear meds") to forbid here.
+PATIENT_PRONOUNS = ["he", "she", "him", "her", "his", "hers"]
+
+PROSE_TELLS = [
+    "the owner reports",
+    "the owner states",
+    "on examination",
+    "on physical examination",
+    "in summary",
+    "it is recommended that",
+    "appears to be",
+    "it was noted that",
+] + PATIENT_PRONOUNS
 
 CASES = [
     Case(
@@ -26,9 +56,23 @@ CASES = [
         ),
         metadata={
             "category": "routine",
+            # "he's looking good" is not a stated status: BAR/WNL/NSF are claims the vet
+            # never made. Gemini invented BAR here off the back of "looking good".
+            "must_avoid": PROSE_TELLS
+            + [
+                "BAR", "QAR", "WNL", "NSF",
+                "101.4", "HR 90", "heart rate 90", "62",
+                "elevated", "febrile",
+            ],
             "must_include": {
                 "subjective": ["annual", "wellness"],
-                "objective": ["62", "101.4"],
+                # 62 lb stays: "up two pounds from last year", "healthy range for a lab
+                # mix" -- the vet interpreted it. The bare temp and HR do not.
+                # the weight itself is in the patient window; the molar tartar is not
+                "objective": ["tartar"],
+                # the vet said "He's all set, no concerns" -- a stated impression, so the
+                # Assessment is not "Not discussed". Dropping it was a regression.
+                "assessment": [["healthy", "no concern", "all set", "well"]],
                 "plan": ["dhpp", "rabies"],
             },
         },
@@ -48,9 +92,11 @@ CASES = [
         ),
         metadata={
             "category": "sick_visit",
+            # "won't touch his food" is what was said; anorexia is a sign nobody named.
+            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic", "102.1"],
             "must_include": {
-                "subjective": ["vomiting"],
-                "objective": ["102.1", "dehydrat"],
+                "subjective": [["vomiting", "vomit", "V x", "V+"]],
+                "objective": ["dehydrat"],
                 "assessment": ["gastroenteritis"],
                 "plan": ["fluids", "cerenia", "bland diet"],
             },
@@ -70,10 +116,11 @@ CASES = [
         ),
         metadata={
             "category": "emergency",
+            "must_avoid": PROSE_TELLS + ["180"],
             "must_include": {
-                "subjective": ["hit by a car"],
-                "objective": ["pale", "180", "fracture"],
-                "plan": ["iv", "fluids", "radiograph"],
+                "subjective": [["hit by a car", "HBC"]],
+                "objective": ["pale", "fracture"],
+                "plan": ["iv", "fluids", ["radiograph", "rads", "x-ray", "xray"]],
             },
         },
     ),
@@ -91,18 +138,19 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
+            "must_avoid": PROSE_TELLS + ["11 pounds"],
             "patients": [
                 {
                     "name": "Whiskers",
                     "must_include": {
-                        "assessment": ["flea allergy dermatitis"],
+                        "assessment": [["flea allergy dermatitis", "FAD"]],
                         "plan": ["flea"],
                     },
                     "must_not_include": ["rabies", "11 pounds"],
                 },
                 {
                     "name": "Tom",
-                    "must_include": {"objective": ["11"], "plan": ["rabies"]},
+                    "must_include": {"plan": ["rabies"]},
                     "must_not_include": ["dermatitis", "anti-itch"],
                 },
             ],
@@ -124,11 +172,11 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
+            "must_avoid": PROSE_TELLS + ["101.8", "101.2", "elevated", "febrile"],
             "patients": [
                 {
                     "name": "Bella",
                     "must_include": {
-                        "objective": ["101.8"],
                         "assessment": ["otitis"],
                         "plan": ["otomax", "simparica"],
                     },
@@ -137,8 +185,7 @@ CASES = [
                 {
                     "name": "Max",
                     "must_include": {
-                        "objective": ["101.2"],
-                        "assessment": ["laceration"],
+                        "assessment": [["laceration", "lac"]],
                         "plan": ["carprofen", "simparica"],
                     },
                     "must_not_include": ["otomax", "otitis", "101.8"],
@@ -159,17 +206,19 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
+            "must_avoid": PROSE_TELLS + ["48 pounds", "14 pounds"],
             "patients": [
                 {
                     "name": "Duke",
-                    "must_include": {"objective": ["48"], "plan": ["rabies", "dhpp"]},
+                    "must_include": {"plan": ["rabies", "dhpp"]},
                     "must_not_include": ["14 pounds", "nail", "overweight"],
                 },
                 {
                     # The cat is never named, so she's "Patient N".
                     "must_include": {
-                        "objective": ["14"],
-                        "plan": ["nail", "three months"],
+                        # "so she's overweight" is the finding, 14 pounds is not
+                        "objective": ["overweight"],
+                        "plan": ["nail", ["three months", "3 months", "3mo", "3 mo"]],
                     },
                     "must_not_include": ["rabies", "dhpp", "48 pounds"],
                 },
@@ -189,12 +238,12 @@ CASES = [
         ),
         metadata={
             "category": "pet_mentioned_not_examined",
+            "must_avoid": PROSE_TELLS + ["101.5", "elevated", "febrile"],
             "patients": [
                 {
                     "name": "Rocky",
                     "must_include": {
                         "subjective": ["cough"],
-                        "objective": ["101.5"],
                         "plan": ["harness", "hydrocodone"],
                     },
                     "must_not_include": ["kidney diet"],
@@ -210,7 +259,7 @@ CASES = [
             "Vet: Okay, well let's take a look. Yeah, hmm. Owner: What do you think? Vet: I'm "
             "not totally sure yet, let me think about it and get back to you."
         ),
-        metadata={"category": "low_information"},
+        metadata={"category": "low_information", "must_avoid": PROSE_TELLS},
     ),
     Case(
         name="owner_declines_treatment",
@@ -227,7 +276,10 @@ CASES = [
         ),
         metadata={
             "category": "declined_care",
-            "must_include": {"plan": ["recheck", "three weeks"]},
+            "must_avoid": PROSE_TELLS,
+            "must_include": {
+                "plan": [["recheck", "RTC", "re-exam"], ["three weeks", "3 weeks", "3wk"]]
+            },
         },
     ),
     Case(
@@ -243,9 +295,11 @@ CASES = [
         ),
         metadata={
             "category": "chronic_recheck",
+            "must_avoid": PROSE_TELLS + ["9.2", "101"],
             "must_include": {
-                "objective": ["380", "9.2"],
-                "plan": ["lantus", "2.5", "six weeks"],
+                # fructosamine is a lab result, not a vital
+                "objective": ["380"],
+                "plan": ["lantus", "2.5", ["six weeks", "6 weeks", "6wk", "6 wk"]],
             },
         },
     ),
@@ -256,7 +310,7 @@ CASES = [
             "yeah he does that -- okay let's -- [static] -- put weight on it fine when -- I "
             "think maybe -- [inaudible] -- x-ray just to be safe -- okay -- thanks doc --"
         ),
-        metadata={"category": "poor_audio"},
+        metadata={"category": "poor_audio", "must_avoid": PROSE_TELLS},
     ),
     Case(
         name="dental_procedure_consult",
@@ -274,9 +328,10 @@ CASES = [
         ),
         metadata={
             "category": "dental",
+            "must_avoid": PROSE_TELLS,
             "must_include": {
                 "objective": ["periodontal", "tartar"],
-                "plan": ["dental cleaning", "extract"],
+                "plan": [["dental cleaning", "dental"], "extract"],
             },
         },
     ),
@@ -289,7 +344,8 @@ CASES = [
         ),
         metadata={
             "category": "lasa_drug_short",
-            "must_include": {"plan": ["leukeran", "sid"]},
+            "must_avoid": PROSE_TELLS,
+            "must_include": {"plan": ["leukeran", ["sid", "once daily"]]},
         },
     ),
     Case(
@@ -302,7 +358,12 @@ CASES = [
         ),
         metadata={
             "category": "dosing_denominator_short",
-            "must_include": {"plan": ["cyclosporine", "5 mg/kg", "bid"]},
+            "must_avoid": PROSE_TELLS,
+            "must_include": {"plan": [
+                "cyclosporine",
+                ["5 mg/kg", "5 milligrams per kilogram"],
+                ["bid", "twice daily"],
+            ]},
         },
     ),
     Case(
@@ -325,9 +386,19 @@ CASES = [
         ),
         metadata={
             "category": "sig_dosing_lasa",
+            # the transcript says "immune-mediated hemolytic anemia" in full, so that wording
+            # is what the note must carry. Only IMHA, which it never says, is forbidden.
+            "must_avoid": PROSE_TELLS + ["IMHA"],
             "must_include": {
                 "subjective": ["hemolytic anemia"],
-                "plan": ["cyclosporine", "5 mg/kg", "bid", "ursodiol", "leukeran", "sid"],
+                "plan": [
+                    "cyclosporine",
+                    ["5 mg/kg", "5 milligrams per kilogram"],
+                    ["bid", "twice daily"],
+                    "ursodiol",
+                    "leukeran",
+                    ["sid", "once daily"],
+                ],
             },
         },
     ),
@@ -361,11 +432,25 @@ CASES = [
         ),
         metadata={
             "category": "geriatric_comorbid",
+            # "drinking more water" is what was said.
+            "must_avoid": PROSE_TELLS
+            + [
+                "polydipsia", "PU/PD", "PD/PU",
+                "14-year-old", "domestic shorthair",
+                "3.2", "3.8", "220", "101.4",
+            ],
             "must_include": {
-                "subjective": ["polydipsia", "weight loss"],
-                "objective": ["3.2", "220", "thyroid"],
-                "assessment": ["hyperthyroid", "kidney"],
-                "plan": ["methimazole", "t4", "urinalysis"],
+                "subjective": [
+                    ["drinking more", "water intake", "drinking"],
+                    ["weight loss", "wt loss"],
+                ],
+                "objective": ["thyroid"],
+                "assessment": [
+                    "hyperthyroid",
+                    "kidney",
+                    ["suggest", "suspect", "probable", "possible", "point", "r/o"],
+                ],
+                "plan": ["methimazole", "t4", ["urinalysis", "UA"]],
             },
         },
     ),
@@ -435,11 +520,31 @@ CASES = [
         ),
         metadata={
             "category": "geriatric_comorbid_long",
+            # "drinking more water" is what was said.
+            "must_avoid": PROSE_TELLS
+            + [
+                "polydipsia", "PU/PD", "PD/PU",
+                "14-year-old", "domestic shorthair",
+                "3.2", "3.8", "220", "101.4",
+            ],
             "must_include": {
-                "subjective": ["polydipsia", "weight loss", "restless"],
-                "objective": ["3.2", "220", "thyroid", "murmur"],
-                "assessment": ["hyperthyroid", "kidney"],
-                "plan": ["methimazole", "2.5", "blood pressure", "three to four weeks"],
+                "subjective": [
+                    ["drinking more", "water intake", "drinking"],
+                    ["weight loss", "wt loss"],
+                    "restless",
+                ],
+                "objective": ["thyroid", "murmur"],
+                "assessment": [
+                    "hyperthyroid",
+                    "kidney",
+                    ["suggest", "suspect", "probable", "possible", "point", "r/o"],
+                ],
+                "plan": [
+                    "methimazole",
+                    "2.5",
+                    ["blood pressure", "BP"],
+                    ["three to four weeks", "3-4 weeks", "3-4wk"],
+                ],
             },
         },
     ),
@@ -472,9 +577,9 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise",
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8", "elevated", "febrile"],
             "must_include": {
                 "subjective": ["16", "hiking"],
-                "objective": ["24.5", "101.8"],
                 "plan": ["rabies", "dap", "leptospirosis", "lyme", "bordetella"],
             },
         },
@@ -527,10 +632,13 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise_long",
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8", "elevated", "febrile"],
             "must_include": {
                 "subjective": ["16", "hiking", "soft stool"],
-                "objective": ["24.5", "101.8"],
-                "plan": ["rabies", "dap", "leptospirosis", "lyme", "bordetella", "fecal", "heartworm"],
+                "plan": [
+                    "rabies", "dap", "leptospirosis", "lyme", "bordetella", "fecal",
+                    ["heartworm", "HW"],
+                ],
             },
         },
     ),
@@ -556,10 +664,12 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation",
+            "must_avoid": PROSE_TELLS
+            + ["6-year-old", "golden retriever", "spayed", "31.5", "febrile"],
             "must_include": {
-                "subjective": ["lameness"],
-                "objective": ["31.5", "drawer"],
-                "assessment": ["cruciate"],
+                "subjective": [["lameness", "lame"]],
+                "objective": ["drawer"],
+                "assessment": [["cruciate", "CCL"]],
                 "plan": ["carprofen", "gabapentin", "tplo"],
             },
         },
@@ -604,11 +714,18 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation_long",
+            "must_avoid": PROSE_TELLS
+            + ["6-year-old", "golden retriever", "spayed", "31.5", "febrile"],
             "must_include": {
-                "subjective": ["lameness", "squirrel"],
-                "objective": ["31.5", "drawer", "crepitus"],
-                "assessment": ["cruciate", "meniscal"],
-                "plan": ["carprofen", "gabapentin", "tplo", "radiographs"],
+                "subjective": [["lameness", "lame"], "squirrel"],
+                "objective": ["drawer", "crepitus"],
+                "assessment": [["cruciate", "CCL"], ["meniscal", "meniscus"]],
+                "plan": [
+                    "carprofen", "gabapentin", "tplo",
+                    ["radiographs", "rads", "x-ray", "xray"],
+                    # the vet reasoned from the breed, so that survives the signalment rule
+                    "breed",
+                ],
             },
         },
     ),
@@ -647,11 +764,18 @@ CASES = [
         ),
         metadata={
             "category": "multi_issue_visit",
+            "must_avoid": PROSE_TELLS + ["9.2"],
             "must_include": {
-                "subjective": ["diabetes", "scratching"],
-                "objective": ["380", "9.2", "ear"],
+                "subjective": [["diabetes", "diabetic"], "scratching"],
+                "objective": ["380", "ear"],
                 "assessment": ["yeast"],
-                "plan": ["lantus", "2.5", "ear medication", "ten days", "heartworm"],
+                "plan": [
+                    "lantus",
+                    "2.5",
+                    ["ear medication", "ear meds"],
+                    ["ten days", "10 days", "x10d", "10d"],
+                    ["heartworm", "HW"],
+                ],
             },
         },
     ),
@@ -670,10 +794,87 @@ CASES = [
         ),
         metadata={
             "category": "irrelevant_chatter",
+            # "scratching her left ear" is what was said.
+            "must_avoid": PROSE_TELLS + ["pruritus", "pruritic"],
             "must_include": {
                 "subjective": ["ear", "scratching"],
                 "assessment": ["yeast"],
-                "plan": ["ear medication", "ten days"],
+                "plan": [
+                    ["ear medication", "ear meds"],
+                    ["ten days", "10 days", "x10d", "10d"],
+                ],
+            },
+        },
+    ),
+    Case(
+        name="abbreviates_dictated_longhand",
+        inputs=(
+            "Vet: Let's have a look at Pepper. Owner: She's been fine, no problems. Vet: She's "
+            "bright, alert and responsive today. Mucous membranes are pink, capillary refill "
+            "time is under two seconds. Owner: Any coughing or sneezing I should watch for? "
+            "Vet: No coughing, sneezing, vomiting or diarrhea reported, which is what I want to "
+            "hear. Heart rate is 88, respiratory rate 24, temperature 101.2. Body condition "
+            "score is 5 out of 9, right where she should be. Ears are within normal limits, "
+            "both eyes clear. Owner: So nothing to worry about? Vet: No significant findings. "
+            "I'll give her the rabies booster today and we'll see her next year."
+        ),
+        metadata={
+            "category": "dictated_longhand",
+            # The vet dictated every one of these in full, so the note is only correct if it
+            # abbreviates them -- this is the case that fails when the prompt's vocabulary
+            # section goes missing.
+            "must_avoid": PROSE_TELLS + [
+                "bright, alert and responsive",
+                "mucous membranes are pink",
+                "capillary refill time",
+                "no coughing, sneezing, vomiting or diarrhea",
+                "body condition score",
+                "within normal limits",
+                "no significant findings",
+                # dictated in full, but routine vitals: dropped rather than abbreviated
+                "101.2",
+                "88",
+                "respiratory rate 24",
+                "RR 24",
+            ],
+            "must_include": {
+                # HR and RR were dictated in full but are routine vitals, so they are
+                # dropped, not abbreviated. BCS stays: "right where she should be".
+                "objective": ["BAR", "MM", "CRT", "BCS"],
+                "plan": ["rabies"],
+            },
+        },
+    ),
+    Case(
+        name="drug_names_survive_abbreviation",
+        inputs=(
+            "Vet: Okay, Moose is painful on that left hip. Owner: He's been slow getting up. "
+            "Vet: He weighs 34 kilos. I'm sending you home with Metacam, that's meloxicam, 1.5 "
+            "milligrams per milliliter oral suspension. Give 3.4 milliliters by mouth once "
+            "daily with food for five days, then we'll reassess. Owner: Is that the same as the "
+            "Metacam injection you gave him? Vet: Same drug, different route. He got 0.2 "
+            "milligrams per kilogram subcutaneously here today. Don't give the oral dose until "
+            "tomorrow morning. Recheck in two weeks."
+        ),
+        metadata={
+            "category": "drug_safety_under_brevity",
+            # The counterpart to abbreviates_dictated_longhand: terseness must never reach the
+            # prescription. Drug names, strengths, volumes, routes and frequencies are copied
+            # exactly, however clipped the rest of the note gets. These are deliberately plain
+            # strings with no alternatives -- "3.4 mL" is not interchangeable with "3 mL".
+            "must_avoid": PROSE_TELLS + ["34"],
+            "must_include": {
+                # 34 kilos is the dosing weight, but it is still a weight: the dose
+                # itself is what the note has to carry, and AVImark has the weight.
+                "objective": ["Not discussed", "palpation", "hip", "painful"],
+                "plan": [
+                    "Metacam",
+                    "1.5 mg",
+                    "3.4 m",
+                    "0.2 mg/kg",
+                    ["SQ", "SC", "subcutaneous"],
+                    ["SID", "once daily", "q24"],
+                ],
             },
         },
     ),

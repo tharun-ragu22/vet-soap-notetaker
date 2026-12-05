@@ -14,7 +14,7 @@ no paid API keys. Cases run one at a time (Ollama serializes generation per mode
 with a generous OLLAMA_EVAL_TIMEOUT_SECONDS (default 300s) to cover slow CPU-only inference.
 generate() returns one note per animal, and the whole list is graded. A case counts as
 passing only if it didn't error and every assertion (PatientCount, HasAllSoapFields,
-NoCrossContamination, LLMJudge) is true; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
+NoCrossContamination, AvoidsPhrases, LLMJudge) is true; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
 tolerating some flakiness from a small local model rather than requiring a perfect run.
 """
 
@@ -29,6 +29,7 @@ from pydantic_evals.evaluators import LLMJudge
 
 from vet_soap_notetaker_backend.llm.evals.note_generation.cases import CASES
 from vet_soap_notetaker_backend.llm.evals.note_generation.evaluators import (
+    AvoidsPhrases,
     FieldKeywordCoverage,
     HasAllSoapFields,
     NoCrossContamination,
@@ -61,7 +62,14 @@ JUDGE_RUBRIC = (
     "including it in the note; "
     "(5) holds only its own animal's findings, diagnoses and medications, never another "
     "animal's (content the transcript says applies to every animal belongs in each of their "
-    "notes)."
+    "notes); "
+    "(6) is written as brief clinical shorthand a vet tech could understand at a glance: every "
+    "clause carries information not already stated elsewhere in the note, sentence fragments "
+    "and standard veterinary abbreviations are expected and correct rather than a fault, each "
+    "distinct idea sits on its own line rather than running together as a paragraph, and "
+    "there is no preamble, hedging, narration of the conversation or closing summary. Brevity "
+    "must never cost information: a finding, measurement, drug, dose, route or instruction that "
+    "was discussed is still present."
 )
 
 
@@ -78,6 +86,7 @@ def build_dataset() -> Dataset[str, list[SoapNote], dict]:
             HasAllSoapFields(),
             FieldKeywordCoverage(),
             NoCrossContamination(),
+            AvoidsPhrases(),
             LLMJudge(rubric=JUDGE_RUBRIC, model=judge_model, include_input=True),
         ],
     )
@@ -107,9 +116,15 @@ def main() -> None:
     for failure in report.failures:
         print(f"CASE ERRORED: {failure.name}: {failure.error_message}", file=sys.stderr)
     for case in report.cases:
-        failed_assertions = [name for name, result in case.assertions.items() if not result.value]
-        if failed_assertions:
-            print(f"CASE FAILED: {case.name}: {', '.join(failed_assertions)}", file=sys.stderr)
+        failed = [(name, result) for name, result in case.assertions.items() if not result.value]
+        if failed:
+            # The reason, not just the evaluator name: a run takes over an hour, so a
+            # failure that doesn't say which phrase or which count tripped it costs a
+            # whole cycle to diagnose.
+            print(f"CASE FAILED: {case.name}", file=sys.stderr)
+            for name, result in failed:
+                reason = getattr(result, "reason", None)
+                print(f"    {name}: {reason or '(no reason given)'}", file=sys.stderr)
 
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "
