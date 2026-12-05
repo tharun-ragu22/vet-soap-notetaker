@@ -112,3 +112,10 @@ def test_prompt_asks_for_escaped_newlines_in_the_json():
     # JSON string is invalid JSON and loses the whole note.
     assert "\\n" in SOAP_SYSTEM_PROMPT
     assert "invalid json" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_forbids_inventing_a_comment_about_a_vital():
+    # Told to drop the number and keep the vet's comment, the model invented a comment
+    # where there was none: "temp is 101.5" (normal, no remark) became "Temp elevated."
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never supply a characterisation of your own" in prompt

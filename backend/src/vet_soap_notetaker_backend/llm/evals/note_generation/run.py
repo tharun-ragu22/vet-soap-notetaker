@@ -116,9 +116,15 @@ def main() -> None:
     for failure in report.failures:
         print(f"CASE ERRORED: {failure.name}: {failure.error_message}", file=sys.stderr)
     for case in report.cases:
-        failed_assertions = [name for name, result in case.assertions.items() if not result.value]
-        if failed_assertions:
-            print(f"CASE FAILED: {case.name}: {', '.join(failed_assertions)}", file=sys.stderr)
+        failed = [(name, result) for name, result in case.assertions.items() if not result.value]
+        if failed:
+            # The reason, not just the evaluator name: a run takes over an hour, so a
+            # failure that doesn't say which phrase or which count tripped it costs a
+            # whole cycle to diagnose.
+            print(f"CASE FAILED: {case.name}", file=sys.stderr)
+            for name, result in failed:
+                reason = getattr(result, "reason", None)
+                print(f"    {name}: {reason or '(no reason given)'}", file=sys.stderr)
 
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "

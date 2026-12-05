@@ -60,6 +60,9 @@ measurement except the routine vitals below. Those four are the only exception.
 note. This holds when the veterinarian dictated it, called it normal, or called it abnormal.
 - If the veterinarian commented on one of those four, keep the comment and drop the number: "Temp \
 elevated.", "HR elevated.", "Weight down from six months ago.", "Overweight."
+- If they made no comment, write nothing at all about it, and never supply a characterisation of \
+your own. A temperature read out with no remark does not become "Temp elevated." -- it does not \
+appear in the note.
 - Every other measurement stays exactly as dictated: laboratory and diagnostic results, BCS, CRT, \
 blood pressure, drug strengths, doses, volumes.
 - Leave out the patient's signalment -- species, breed, age, sex, neuter status, colour -- and the \

@@ -59,7 +59,11 @@ CASES = [
             # "he's looking good" is not a stated status: BAR/WNL/NSF are claims the vet
             # never made. Gemini invented BAR here off the back of "looking good".
             "must_avoid": PROSE_TELLS
-            + ["BAR", "QAR", "WNL", "NSF", "101.4", "HR 90", "heart rate 90", "62"],
+            + [
+                "BAR", "QAR", "WNL", "NSF",
+                "101.4", "HR 90", "heart rate 90", "62",
+                "elevated", "febrile",
+            ],
             "must_include": {
                 "subjective": ["annual", "wellness"],
                 # 62 lb stays: "up two pounds from last year", "healthy range for a lab
@@ -168,7 +172,7 @@ CASES = [
         ),
         metadata={
             "category": "multi_patient",
-            "must_avoid": PROSE_TELLS + ["101.8", "101.2"],
+            "must_avoid": PROSE_TELLS + ["101.8", "101.2", "elevated", "febrile"],
             "patients": [
                 {
                     "name": "Bella",
@@ -234,7 +238,7 @@ CASES = [
         ),
         metadata={
             "category": "pet_mentioned_not_examined",
-            "must_avoid": PROSE_TELLS + ["101.5"],
+            "must_avoid": PROSE_TELLS + ["101.5", "elevated", "febrile"],
             "patients": [
                 {
                     "name": "Rocky",
@@ -573,7 +577,7 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise",
-            "must_avoid": PROSE_TELLS + ["24.5", "101.8"],
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8", "elevated", "febrile"],
             "must_include": {
                 "subjective": ["16", "hiking"],
                 "plan": ["rabies", "dap", "leptospirosis", "lyme", "bordetella"],
@@ -628,7 +632,7 @@ CASES = [
         ),
         metadata={
             "category": "preventive_ambient_noise_long",
-            "must_avoid": PROSE_TELLS + ["24.5", "101.8"],
+            "must_avoid": PROSE_TELLS + ["24.5", "101.8", "elevated", "febrile"],
             "must_include": {
                 "subjective": ["16", "hiking", "soft stool"],
                 "plan": [
@@ -660,7 +664,8 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation",
-            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed", "31.5"],
+            "must_avoid": PROSE_TELLS
+            + ["6-year-old", "golden retriever", "spayed", "31.5", "febrile"],
             "must_include": {
                 "subjective": [["lameness", "lame"]],
                 "objective": ["drawer"],
@@ -709,7 +714,8 @@ CASES = [
         ),
         metadata={
             "category": "monologue_dictation_long",
-            "must_avoid": PROSE_TELLS + ["6-year-old", "golden retriever", "spayed", "31.5"],
+            "must_avoid": PROSE_TELLS
+            + ["6-year-old", "golden retriever", "spayed", "31.5", "febrile"],
             "must_include": {
                 "subjective": [["lameness", "lame"], "squirrel"],
                 "objective": ["drawer", "crepitus"],
