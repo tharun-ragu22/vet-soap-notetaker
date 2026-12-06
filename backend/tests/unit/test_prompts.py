@@ -139,3 +139,28 @@ def test_prompt_keeps_comparison_values_and_cautions():
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "previous or comparison value" in prompt
     assert "caution" in prompt
+
+
+def test_the_no_duplication_rule_is_scoped_to_one_animals_note():
+    # "Every clause must add something not already in the note" was being applied across
+    # animals: a shared plan item ("Both get Simparica") appeared in one dog's note only.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "within one animal's note" in prompt
+
+
+def test_prompt_keeps_interpretations_out_of_objective():
+    # "Otitis externa." showed up in Objective as well as Assessment.
+    assert "never goes in objective" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_prompt_abbreviates_findings_rather_than_deleting_them():
+    # Lost "obvious deformity of the right hind leg", "breathing rapid and shallow", the
+    # whole c/s/v/d report, and "up two pounds from last year".
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "shorten it, never drop it" in prompt
+    assert "not a vitals reading" in prompt
+
+
+def test_the_if_unsure_escape_cannot_drop_an_examined_animal():
+    # named_dog_and_unnamed_cat returned one note for two animals, and passes on main.
+    assert "never an animal that was examined" in SOAP_SYSTEM_PROMPT.lower()

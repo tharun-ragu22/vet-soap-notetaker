@@ -201,6 +201,14 @@ jobs:
 
       - name: Start Ollama server
         if: steps.remote_check.outputs.available == 'false'
+        env:
+          # The default context window is 4096 tokens, and the system prompt is ~2000 of
+          # them. The longest eval transcripts then push the request past the window, Ollama
+          # slides it and drops the start of the prompt -- which is where the JSON-shape
+          # instruction lives -- so the model returns an empty or truncated reply and a
+          # perfectly good case dies as NoteParsingError. Six of 25 failed that way until
+          # the prompt was trimmed, and the longest case is still close to the edge.
+          OLLAMA_CONTEXT_LENGTH: "8192"
         run: |
           ollama serve &
           for i in $(seq 1 60); do

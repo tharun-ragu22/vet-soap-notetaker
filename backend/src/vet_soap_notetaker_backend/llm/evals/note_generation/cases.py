@@ -66,10 +66,10 @@ CASES = [
             ],
             "must_include": {
                 "subjective": ["annual", "wellness"],
-                # 62 lb stays: "up two pounds from last year", "healthy range for a lab
-                # mix" -- the vet interpreted it. The bare temp and HR do not.
-                # the weight itself is in the patient window; the molar tartar is not
-                "objective": ["tartar"],
+                # The 62 lb reading belongs to the patient window, hence must_avoid above.
+                # "up two pounds from last year" is a change the vet remarked on, so it
+                # stays; so does the molar tartar, an exam finding with no number.
+                "objective": ["tartar", ["last year", "up 2 lb", "up two pounds"]],
                 # the vet said "He's all set, no concerns" -- a stated impression, so the
                 # Assessment is not "Not discussed". Dropping it was a regression.
                 "assessment": [["healthy", "no concern", "all set", "well"]],
@@ -119,7 +119,9 @@ CASES = [
             "must_avoid": PROSE_TELLS + ["180"],
             "must_include": {
                 "subjective": [["hit by a car", "HBC"]],
-                "objective": ["pale", "fracture"],
+                # both of these went missing: a described finding with no number is still
+                # a finding, and "rapid and shallow" is not a respiratory rate
+                "objective": ["pale", "fracture", "deformity", "breathing"],
                 "plan": ["iv", "fluids", ["radiograph", "rads", "x-ray", "xray"]],
             },
         },
@@ -841,6 +843,8 @@ CASES = [
                 # HR and RR were dictated in full but are routine vitals, so they are
                 # dropped, not abbreviated. BCS stays: "right where she should be".
                 "objective": ["BAR", "MM", "CRT", "BCS"],
+                # dropped outright in the first run instead of being abbreviated
+                "subjective": ["c/s/v/d"],
                 "plan": ["rabies"],
             },
         },

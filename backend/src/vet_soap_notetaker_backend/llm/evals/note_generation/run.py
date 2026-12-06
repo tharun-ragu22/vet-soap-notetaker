@@ -50,9 +50,13 @@ OLLAMA_EVAL_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_EVAL_TIMEOUT_SECONDS"
 REQUIRED_PASS_RATE = 0.7
 
 JUDGE_RUBRIC = (
-    "The output is a list of SOAP notes (subjective/objective/assessment/plan), one per "
-    "animal examined or discussed clinically, generated from the veterinary exam-room "
-    "transcript given as input. Each note is filed in that animal's own medical record. "
+    "The output is a list of SOAP notes (subjective/objective/assessment/plan), generated "
+    "from the veterinary exam-room transcript given as input, with one note for each animal "
+    "that was examined or that was given findings, a diagnosis or a plan of its own. An "
+    "animal referred to only in passing gets NO note, and its absence is correct: that "
+    "includes a pet at home, one the owner says is fine, and one whose existing diet or "
+    "medication is mentioned without it being seen. Each note is filed in that animal's own "
+    "medical record. "
     "Judge whether each note: "
     "(1) only includes clinically relevant facts actually present in the transcript, with no "
     "invented vitals, diagnoses, medications, or owner statements; "
