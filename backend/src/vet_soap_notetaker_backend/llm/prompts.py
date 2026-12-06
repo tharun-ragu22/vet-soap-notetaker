@@ -55,6 +55,12 @@ suggest", "could be", "probably", "points toward", "suspect" and "r/o" all survi
 uncertainty is clinical information; downgrading a suggestion to a diagnosis is a conclusion.
 - Keep every finding, drug, dose, route, frequency and instruction that was discussed, and every \
 measurement except the routine vitals below. Those four are the only exception.
+- Keep a previous or comparison value the veterinarian gave alongside today's: "Fructosamine \
+380, improved from 520 last time." Both numbers are results; the trend is the point of the \
+recheck.
+- Keep every caution, warning and negative instruction word for word: "Do not confuse it with \
+Keppra.", "Do not give the oral dose until tomorrow.", "Do not administer BID." These are the \
+lines that stop a mistake, and they are never filler.
 - NEVER write a weight, temperature, heart rate or respiratory rate. Not the number, not "Temp \
 101.4", not "HR 90", not "Weight 62 pounds". AVImark's patient window shows all four beside the \
 note. This holds when the veterinarian dictated it, called it normal, or called it abnormal.

@@ -131,3 +131,11 @@ def test_the_judge_rubric_knows_what_the_note_deliberately_omits():
     assert "weight, temperature, heart rate" in rubric
     assert "signalment" in rubric
     assert "must not be counted as missing" in rubric
+
+
+def test_prompt_keeps_comparison_values_and_cautions():
+    # Brevity dropped "improved from 520 last time" (a prior lab result) and "Do not
+    # confuse it with Keppra" (a look-alike-drug warning). Both must survive.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "previous or comparison value" in prompt
+    assert "caution" in prompt
