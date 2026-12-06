@@ -164,3 +164,24 @@ def test_prompt_abbreviates_findings_rather_than_deleting_them():
 def test_the_if_unsure_escape_cannot_drop_an_examined_animal():
     # named_dog_and_unnamed_cat returned one note for two animals, and passes on main.
     assert "never an animal that was examined" in SOAP_SYSTEM_PROMPT.lower()
+
+
+def test_the_judge_rubric_does_not_read_the_patient_name_field_as_a_violation():
+    # routine_wellness_exam failed with "includes the patient's name ('Biscuit') in the note
+    # structure, which is explicitly forbidden by point (c)". The name is only kept out of the
+    # four section bodies; the patient_name field is required by SoapNote.
+    from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
+
+    rubric = JUDGE_RUBRIC.lower()
+    assert "patient_name" in rubric
+    assert "required" in rubric
+
+
+def test_the_judge_rubric_agrees_with_the_prompt_on_treatment_given_today():
+    # emergency_trauma failed because the LRS bolus and the PCV/TS draw were in Objective --
+    # which is exactly where the prompt puts treatment already given. Prompt and rubric have
+    # to state the same convention or the judge fails correct notes.
+    from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
+
+    assert "already given today" in SOAP_SYSTEM_PROMPT.lower()
+    assert "already given today" in JUDGE_RUBRIC.lower()

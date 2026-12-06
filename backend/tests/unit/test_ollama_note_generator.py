@@ -134,3 +134,22 @@ def test_generate_raises_note_parsing_error_when_the_reply_is_not_json():
 
     with pytest.raises(NoteParsingError):
         generator.generate("transcript")
+
+
+@respx.mock
+def test_generate_pins_the_sampler_to_greedy_decoding():
+    # Without this the same transcript produced a different note on every call, which made the
+    # note evals swing 24 points on identical code (f3734e2 scored 88% and 64% on two runs).
+    # Sampling has no upside for extracting dictated facts: we want the most likely reading.
+    route = respx.post("http://localhost:11434/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(SOAP_PAYLOAD)}}]}
+        )
+    )
+
+    generator = OllamaNoteGenerator(base_url="http://localhost:11434", model="gemma4:e4b")
+    generator.generate("owner reports vomiting since yesterday")
+
+    sent_body = json.loads(route.calls.last.request.content)
+    assert sent_body["temperature"] == 0
+    assert sent_body["seed"] == 0

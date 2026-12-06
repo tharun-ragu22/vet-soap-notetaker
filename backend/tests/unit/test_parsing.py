@@ -165,3 +165,86 @@ def test_genuinely_broken_json_still_raises():
     for broken in ('{"patients": [', "not json at all", '{"patients": [{"subjective": }]}'):
         with pytest.raises(NoteParsingError):
             parse_soap_notes(broken)
+
+
+# Concatenated JSON values: "Extra data: line 2 column 1" errored 1-3 eval cases per run, a
+# different case each time, worth 4-12 points of pass rate on its own. The reply is one
+# complete note object per animal, printed one after another instead of inside one wrapper.
+
+
+def test_two_concatenated_note_objects_merge_in_order():
+    reply = json.dumps(_patient("Bella")) + "\n" + json.dumps(_patient("Max"))
+
+    notes = parse_soap_notes(reply)
+
+    assert [note.patient_name for note in notes] == ["Bella", "Max"]
+
+
+def test_two_concatenated_wrappers_merge_in_order():
+    reply = _reply(_patient("Bella")) + "\n" + _reply(_patient("Max"))
+
+    notes = parse_soap_notes(reply)
+
+    assert [note.patient_name for note in notes] == ["Bella", "Max"]
+
+
+def test_a_wrapper_followed_by_a_bare_note_object_merges():
+    reply = _reply(_patient("Bella")) + json.dumps(_patient("Max"))
+
+    notes = parse_soap_notes(reply)
+
+    assert [note.patient_name for note in notes] == ["Bella", "Max"]
+
+
+def test_concatenated_notes_are_labelled_by_position_when_unnamed():
+    reply = json.dumps(_patient()) + json.dumps(_patient())
+
+    notes = parse_soap_notes(reply)
+
+    assert [note.patient_name for note in notes] == ["Patient 1", "Patient 2"]
+
+
+def test_a_top_level_list_of_note_objects_is_the_patients_list():
+    notes = parse_soap_notes(json.dumps([_patient("Bella"), _patient("Max")]))
+
+    assert [note.patient_name for note in notes] == ["Bella", "Max"]
+
+
+def test_trailing_prose_after_a_valid_note_still_raises():
+    # Not salvageable: the prose may be a whole second animal the model narrated instead of
+    # encoding, and filing the parsed half would put an incomplete record in the chart.
+    reply = _reply(_patient("Bella")) + "\nAnd here is the note for Max: he is fine."
+
+    with pytest.raises(NoteParsingError):
+        parse_soap_notes(reply)
+
+
+def test_a_truncated_second_note_still_raises():
+    # There is no way to know what was cut off, so the whole reply is refused.
+    reply = _reply(_patient("Bella")) + '\n{"patient_name": "Max", "subjective": "v x3'
+
+    with pytest.raises(NoteParsingError):
+        parse_soap_notes(reply)
+
+
+def test_the_parse_error_carries_the_raw_reply_but_never_exposes_it():
+    # The raw reply is note text: app.py logs 'provider call failed: %s: %s' with str(exc)
+    # into the backend log file, which is forwarded as diagnostic_log events. So raw_text is
+    # an attribute only -- never passed to Exception.__init__, or it joins args and any
+    # "%s" % exc formats it straight back in.
+    reply = '{"patients": [{"subjective": "V x3 since yesterday AM. Bella off food.'
+
+    with pytest.raises(NoteParsingError) as caught:
+        parse_soap_notes(reply)
+
+    assert caught.value.raw_text == reply
+    for rendered in (str(caught.value), repr(caught.value), repr(caught.value.args)):
+        assert "Bella" not in rendered
+        assert "V x3" not in rendered
+
+
+def test_raw_text_carries_the_reply_when_the_shape_is_wrong_too():
+    with pytest.raises(NoteParsingError) as caught:
+        parse_soap_notes(json.dumps({"patients": []}))
+
+    assert caught.value.raw_text == json.dumps({"patients": []})

@@ -39,7 +39,15 @@ class GeminiNoteGenerator(NoteGenerator):
             json={
                 "system_instruction": {"parts": [{"text": SOAP_SYSTEM_PROMPT}]},
                 "contents": [{"parts": [{"text": transcript}]}],
-                "generationConfig": {"response_mime_type": "application/json"},
+                # Greedy decoding, no sampling: the same transcript must always produce the
+                # same note. Sampling made the note evals unrepeatable (f3734e2 scored 88%
+                # and 64% on two runs of the same commit) and buys nothing when the job is
+                # extracting facts that were dictated.
+                # generateContent has no seed parameter.
+                "generationConfig": {
+                    "response_mime_type": "application/json",
+                    "temperature": 0,
+                },
             },
             timeout=self.timeout_seconds,
             max_retries=self.max_retries,

@@ -123,3 +123,21 @@ def test_generate_raises_note_parsing_error_when_the_reply_is_not_json():
 
     with pytest.raises(NoteParsingError):
         generator.generate("transcript")
+
+
+@respx.mock
+def test_generate_pins_the_sampler_to_greedy_decoding():
+    # See the ollama generator's copy of this test: sampling is what made the note evals
+    # unrepeatable, and there is nothing to gain from it when extracting dictated facts.
+    route = respx.post("https://api.openai.com/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(SOAP_PAYLOAD)}}]}
+        )
+    )
+
+    generator = OpenAiNoteGenerator(api_key="sk-test", model="gpt-4o-mini")
+    generator.generate("owner reports vomiting since yesterday")
+
+    sent_body = json.loads(route.calls.last.request.content)
+    assert sent_body["temperature"] == 0
+    assert sent_body["seed"] == 0

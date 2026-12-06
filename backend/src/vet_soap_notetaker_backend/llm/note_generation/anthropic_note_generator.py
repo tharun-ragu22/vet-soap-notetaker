@@ -35,6 +35,12 @@ class AnthropicNoteGenerator(NoteGenerator):
             json={
                 "model": self.model,
                 "max_tokens": MAX_OUTPUT_TOKENS,
+                # Greedy decoding, no sampling: the same transcript must always produce the
+                # same note. Sampling made the note evals unrepeatable (f3734e2 scored 88%
+                # and 64% on two runs of the same commit) and buys nothing when the job is
+                # extracting facts that were dictated.
+                # The Messages API has no seed parameter.
+                "temperature": 0,
                 "system": SOAP_SYSTEM_PROMPT,
                 "messages": [{"role": "user", "content": transcript}],
             },

@@ -26,7 +26,7 @@ import sys
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_evals import Dataset
-from pydantic_evals.evaluators import LLMJudge
+from pydantic_evals.evaluators import LLMJudge, OutputConfig
 
 from vet_soap_notetaker_backend.llm.evals.note_generation.cases import CASES
 from vet_soap_notetaker_backend.llm.evals.note_generation.evaluators import (
@@ -37,6 +37,7 @@ from vet_soap_notetaker_backend.llm.evals.note_generation.evaluators import (
     PatientCount,
 )
 from vet_soap_notetaker_backend.llm.note_generation.ollama_note_generator import OllamaNoteGenerator
+from vet_soap_notetaker_backend.llm.note_generation.parsing import NoteParsingError
 from vet_soap_notetaker_backend.schemas import SoapNote
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -49,6 +50,14 @@ OLLAMA_EVAL_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_EVAL_TIMEOUT_SECONDS"
 
 REQUIRED_PASS_RATE = 0.7
 
+# The judge's mean score across the suite, not a per-case verdict. One small local model's
+# boolean per case is too noisy to gate a build: 12 of the 13 case failures across three
+# runs were the judge alone, and the same commit scored 88% and 64%. An average over 25
+# cases moves on a real change in note quality and not on one eccentric verdict.
+REQUIRED_JUDGE_SCORE = 0.7
+# With assertion=False, LLMJudge reports its score under its bare evaluator name.
+JUDGE_SCORE_NAME = "LLMJudge"
+
 JUDGE_RUBRIC = (
     "The output is a list of SOAP notes (subjective/objective/assessment/plan), generated "
     "from the veterinary exam-room transcript given as input, with one note for each animal "
@@ -60,7 +69,10 @@ JUDGE_RUBRIC = (
     "Judge whether each note: "
     "(1) only includes clinically relevant facts actually present in the transcript, with no "
     "invented vitals, diagnoses, medications, or owner statements; "
-    "(2) places each fact in the clinically correct SOAP section; "
+    "(2) places each fact in the clinically correct SOAP section, noting that by this "
+    "practice's convention Objective holds the examination findings, test and laboratory "
+    "results and any treatment already given today, so a fluid bolus started or bloods drawn "
+    "during the visit belong in Objective and not in Plan; "
     "(3) writes 'Not discussed' (or equivalent) for any section the transcript truly has no "
     "information for, rather than fabricating content to fill it. A transcript degraded by bad "
     "audio legitimately leaves sections with nothing in them: treat 'Not discussed' as correct "
@@ -83,7 +95,9 @@ JUDGE_RUBRIC = (
     "though a remark they made about one ('Temp elevated', 'weight down from six months ago') "
     "does belong in the note; (b) the patient's signalment -- species, breed, age, sex, neuter "
     "status, colour -- unless the veterinarian reasoned from it; (c) the patient's name inside "
-    "the note body; (d) pronouns for the patient, so a note that omits 'he' or 'her' and "
+    "the four section bodies -- the \"patient_name\" field is a required part of the output and "
+    "carrying the animal's name there is correct, never a violation; (d) pronouns for the "
+    "patient, so a note that omits 'he' or 'her' and "
     "simply states the finding is correct. Every OTHER finding, laboratory or diagnostic "
     "result, drug, dose, strength, route, frequency and instruction that was discussed must "
     "still be present, written exactly as dictated."
@@ -104,16 +118,43 @@ def build_dataset() -> Dataset[str, list[SoapNote], dict]:
             FieldKeywordCoverage(),
             NoCrossContamination(),
             AvoidsPhrases(),
-            LLMJudge(rubric=JUDGE_RUBRIC, model=judge_model, include_input=True),
+            LLMJudge(
+                rubric=JUDGE_RUBRIC,
+                model=judge_model,
+                include_input=True,
+                # Greedy decoding, like the generator: an unpinned judge re-samples its
+                # verdict, so the same note passed on one run and failed on the next.
+                model_settings={"temperature": 0.0, "seed": 0},
+                # A score, not an assertion. See REQUIRED_JUDGE_SCORE.
+                score=OutputConfig(include_reason=True),
+                assertion=False,
+            ),
         ],
     )
+
+
+# Enough to see the shape of the malformation (where the quoting or the structure went wrong)
+# without pasting a whole multi-animal note into a log.
+RAW_REPLY_PRINT_CHARS = 1200
 
 
 async def generate_notes(transcript: str) -> list[SoapNote]:
     generator = OllamaNoteGenerator(
         base_url=OLLAMA_BASE_URL, model=OLLAMA_NOTE_MODEL, timeout_seconds=OLLAMA_EVAL_TIMEOUT_SECONDS
     )
-    return await asyncio.to_thread(generator.generate, transcript)
+    try:
+        return await asyncio.to_thread(generator.generate, transcript)
+    except NoteParsingError as exc:
+        # report.failures exposes only error_message (a string), so the exception itself is
+        # unreachable from main() -- the raw reply has to be printed here, at the call site.
+        # Eval-only by construction: no production path reads NoteParsingError.raw_text.
+        if exc.raw_text is not None:
+            print(
+                f"RAW REPLY ({len(exc.raw_text)} chars, first {RAW_REPLY_PRINT_CHARS}): "
+                f"{exc.raw_text[:RAW_REPLY_PRINT_CHARS]!r}",
+                file=sys.stderr,
+            )
+        raise
 
 
 def main() -> None:
@@ -153,11 +194,25 @@ def main() -> None:
             if reason and isinstance(result.value, (int, float)) and result.value < 1.0:
                 print(f"SCORE {result.value:.2f} {case.name}: {name}: {reason}", file=sys.stderr)
 
+    judge_scores = [
+        float(result.value)
+        for case in report.cases
+        if (result := case.scores.get(JUDGE_SCORE_NAME)) is not None
+        and isinstance(result.value, (int, float))
+    ]
+    judge_mean = sum(judge_scores) / len(judge_scores) if judge_scores else 1.0
+
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "
         f"required {REQUIRED_PASS_RATE:.0%}"
     )
-    if pass_rate < REQUIRED_PASS_RATE:
+    print(
+        f"Judge score: {judge_mean:.2f} mean over {len(judge_scores)} case(s), "
+        f"required {REQUIRED_JUDGE_SCORE:.2f}"
+    )
+    # A case that errored has no judge score at all, so it drops out of the mean entirely --
+    # the pass rate is what catches it. Both gates have to hold.
+    if pass_rate < REQUIRED_PASS_RATE or judge_mean < REQUIRED_JUDGE_SCORE:
         sys.exit(1)
 
 
