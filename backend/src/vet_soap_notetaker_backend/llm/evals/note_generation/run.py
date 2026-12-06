@@ -14,7 +14,8 @@ no paid API keys. Cases run one at a time (Ollama serializes generation per mode
 with a generous OLLAMA_EVAL_TIMEOUT_SECONDS (default 300s) to cover slow CPU-only inference.
 generate() returns one note per animal, and the whole list is graded. A case counts as
 passing only if it didn't error and every assertion (PatientCount, HasAllSoapFields,
-NoCrossContamination, LLMJudge) is true; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
+NoCrossContamination, LLMJudge) is true -- FieldKeywordCoverage and AvoidsPhrases are scores
+rather than assertions, reported and averaged but not gating; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
 tolerating some flakiness from a small local model rather than requiring a perfect run.
 """
 
@@ -29,6 +30,7 @@ from pydantic_evals.evaluators import LLMJudge
 
 from vet_soap_notetaker_backend.llm.evals.note_generation.cases import CASES
 from vet_soap_notetaker_backend.llm.evals.note_generation.evaluators import (
+    AvoidsPhrases,
     FieldKeywordCoverage,
     HasAllSoapFields,
     NoCrossContamination,
@@ -48,20 +50,43 @@ OLLAMA_EVAL_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_EVAL_TIMEOUT_SECONDS"
 REQUIRED_PASS_RATE = 0.7
 
 JUDGE_RUBRIC = (
-    "The output is a list of SOAP notes (subjective/objective/assessment/plan), one per "
-    "animal examined or discussed clinically, generated from the veterinary exam-room "
-    "transcript given as input. Each note is filed in that animal's own medical record. "
+    "The output is a list of SOAP notes (subjective/objective/assessment/plan), generated "
+    "from the veterinary exam-room transcript given as input, with one note for each animal "
+    "that was examined or that was given findings, a diagnosis or a plan of its own. An "
+    "animal referred to only in passing gets NO note, and its absence is correct: that "
+    "includes a pet at home, one the owner says is fine, and one whose existing diet or "
+    "medication is mentioned without it being seen. Each note is filed in that animal's own "
+    "medical record. "
     "Judge whether each note: "
     "(1) only includes clinically relevant facts actually present in the transcript, with no "
     "invented vitals, diagnoses, medications, or owner statements; "
     "(2) places each fact in the clinically correct SOAP section; "
     "(3) writes 'Not discussed' (or equivalent) for any section the transcript truly has no "
-    "information for, rather than fabricating content to fill it; "
+    "information for, rather than fabricating content to fill it. A transcript degraded by bad "
+    "audio legitimately leaves sections with nothing in them: treat 'Not discussed' as correct "
+    "there, and never read transcription noise ('can't really hear', '[inaudible]', '[static]') "
+    "as a clinical finding about the patient; "
     "(4) ignores clinically irrelevant chit-chat (scheduling, weather, small talk) rather than "
     "including it in the note; "
     "(5) holds only its own animal's findings, diagnoses and medications, never another "
     "animal's (content the transcript says applies to every animal belongs in each of their "
-    "notes)."
+    "notes); "
+    "(6) is written as brief clinical shorthand a vet tech could understand at a glance: every "
+    "clause carries information not already stated elsewhere in the note, sentence fragments "
+    "and standard veterinary abbreviations are expected and correct rather than a fault, each "
+    "distinct idea sits on its own line rather than running together as a paragraph, and "
+    "there is no preamble, hedging, narration of the conversation or closing summary. "
+    "Four things are deliberately left out of these notes and MUST NOT be counted as missing, "
+    "incomplete or a loss of information, because the practice software displays them beside "
+    "the note: (a) the patient's weight, temperature, heart rate and respiratory rate -- the "
+    "numbers themselves, even when the veterinarian read them out or called them abnormal, "
+    "though a remark they made about one ('Temp elevated', 'weight down from six months ago') "
+    "does belong in the note; (b) the patient's signalment -- species, breed, age, sex, neuter "
+    "status, colour -- unless the veterinarian reasoned from it; (c) the patient's name inside "
+    "the note body; (d) pronouns for the patient, so a note that omits 'he' or 'her' and "
+    "simply states the finding is correct. Every OTHER finding, laboratory or diagnostic "
+    "result, drug, dose, strength, route, frequency and instruction that was discussed must "
+    "still be present, written exactly as dictated."
 )
 
 
@@ -78,6 +103,7 @@ def build_dataset() -> Dataset[str, list[SoapNote], dict]:
             HasAllSoapFields(),
             FieldKeywordCoverage(),
             NoCrossContamination(),
+            AvoidsPhrases(),
             LLMJudge(rubric=JUDGE_RUBRIC, model=judge_model, include_input=True),
         ],
     )
@@ -107,9 +133,25 @@ def main() -> None:
     for failure in report.failures:
         print(f"CASE ERRORED: {failure.name}: {failure.error_message}", file=sys.stderr)
     for case in report.cases:
-        failed_assertions = [name for name, result in case.assertions.items() if not result.value]
-        if failed_assertions:
-            print(f"CASE FAILED: {case.name}: {', '.join(failed_assertions)}", file=sys.stderr)
+        failed = [(name, result) for name, result in case.assertions.items() if not result.value]
+        if failed:
+            # The reason, not just the evaluator name: a run takes over an hour, so a
+            # failure that doesn't say which phrase or which count tripped it costs a
+            # whole cycle to diagnose.
+            print(f"CASE FAILED: {case.name}", file=sys.stderr)
+            for name, result in failed:
+                reason = getattr(result, "reason", None)
+                print(f"    {name}: {reason or '(no reason given)'}", file=sys.stderr)
+
+    # Scores don't gate the run, so a dropped score would otherwise be invisible outside the
+    # table. AvoidsPhrases is the one that names what it caught, and that is the whole point
+    # of it: a vitals figure or a pronoun that got through should be readable in the log even
+    # though it no longer fails the build.
+    for case in report.cases:
+        for name, result in case.scores.items():
+            reason = getattr(result, "reason", None)
+            if reason and isinstance(result.value, (int, float)) and result.value < 1.0:
+                print(f"SCORE {result.value:.2f} {case.name}: {name}: {reason}", file=sys.stderr)
 
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "
