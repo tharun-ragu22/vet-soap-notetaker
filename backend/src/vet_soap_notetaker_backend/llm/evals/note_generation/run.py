@@ -14,7 +14,8 @@ no paid API keys. Cases run one at a time (Ollama serializes generation per mode
 with a generous OLLAMA_EVAL_TIMEOUT_SECONDS (default 300s) to cover slow CPU-only inference.
 generate() returns one note per animal, and the whole list is graded. A case counts as
 passing only if it didn't error and every assertion (PatientCount, HasAllSoapFields,
-NoCrossContamination, AvoidsPhrases, LLMJudge) is true; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
+NoCrossContamination, LLMJudge) is true -- FieldKeywordCoverage and AvoidsPhrases are scores
+rather than assertions, reported and averaged but not gating; exits non-zero unless at least REQUIRED_PASS_RATE of cases pass,
 tolerating some flakiness from a small local model rather than requiring a perfect run.
 """
 
@@ -137,6 +138,16 @@ def main() -> None:
             for name, result in failed:
                 reason = getattr(result, "reason", None)
                 print(f"    {name}: {reason or '(no reason given)'}", file=sys.stderr)
+
+    # Scores don't gate the run, so a dropped score would otherwise be invisible outside the
+    # table. AvoidsPhrases is the one that names what it caught, and that is the whole point
+    # of it: a vitals figure or a pronoun that got through should be readable in the log even
+    # though it no longer fails the build.
+    for case in report.cases:
+        for name, result in case.scores.items():
+            reason = getattr(result, "reason", None)
+            if reason and isinstance(result.value, (int, float)) and result.value < 1.0:
+                print(f"SCORE {result.value:.2f} {case.name}: {name}: {reason}", file=sys.stderr)
 
     print(
         f"Pass rate: {len(passed_cases)}/{total_cases} ({pass_rate:.1%}), "

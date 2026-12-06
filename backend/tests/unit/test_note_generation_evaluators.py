@@ -186,7 +186,8 @@ def test_alternatives_count_once_however_many_of_them_match():
 def test_avoids_phrases_passes_when_no_forbidden_phrase_appears():
     metadata = {"must_avoid": ["the owner reports", "on examination"]}
 
-    assert AvoidsPhrases().evaluate(_ctx([_note(subjective="V x3 since AM. Anorexic.")], metadata)).value is True
+    clean = _note(subjective="V x3 since AM. Anorexic.")
+    assert AvoidsPhrases().evaluate(_ctx([clean], metadata)).value == 1.0
 
 
 def test_avoids_phrases_fails_case_insensitively_and_names_the_phrase_and_animal():
@@ -195,7 +196,7 @@ def test_avoids_phrases_fails_case_insensitively_and_names_the_phrase_and_animal
 
     result = AvoidsPhrases().evaluate(_ctx([wordy], metadata))
 
-    assert result.value is False
+    assert result.value < 1.0
     assert "the owner reports" in result.reason.lower()
     assert "Bella" in result.reason
 
@@ -207,7 +208,7 @@ def test_avoids_phrases_checks_every_field_and_every_animal():
 
     result = AvoidsPhrases().evaluate(_ctx([clean, wordy], metadata))
 
-    assert result.value is False
+    assert result.value < 1.0
     assert "Max" in result.reason
 
 
@@ -219,8 +220,8 @@ def test_avoids_phrases_labels_an_unnamed_animal_by_position():
 
 
 def test_a_case_with_nothing_to_avoid_trivially_passes():
-    assert AvoidsPhrases().evaluate(_ctx([_note()], {})).value is True
-    assert AvoidsPhrases().evaluate(_ctx([], {"must_avoid": ["in summary"]})).value is True
+    assert AvoidsPhrases().evaluate(_ctx([_note()], {})).value == 1.0
+    assert AvoidsPhrases().evaluate(_ctx([], {"must_avoid": ["in summary"]})).value == 1.0
 
 
 # --- the cases themselves: brevity expectations ---------------------------------------------
@@ -246,12 +247,12 @@ def test_a_single_word_must_avoid_entry_matches_on_word_boundaries():
     metadata = {"must_avoid": ["her", "his"]}
 
     clean = _note(subjective="Playing with other dog.\nThis AM, not weight bearing.")
-    assert AvoidsPhrases().evaluate(_ctx([clean], metadata)).value is True
+    assert AvoidsPhrases().evaluate(_ctx([clean], metadata)).value == 1.0
 
     for text in ("Not using her left hind leg.", "her left ear is swollen.",
                  "Owner says\nHis appetite is down."):
         result = AvoidsPhrases().evaluate(_ctx([_note(subjective=text)], metadata))
-        assert result.value is False, text
+        assert result.value < 1.0, text
 
 
 def test_multi_word_must_avoid_entries_still_match_as_substrings():
@@ -259,4 +260,16 @@ def test_multi_word_must_avoid_entries_still_match_as_substrings():
     metadata = {"must_avoid": ["the owner reports"]}
     note = _note(subjective="Vomiting, and the owner reports anorexia.")
 
-    assert AvoidsPhrases().evaluate(_ctx([note], metadata)).value is False
+    assert AvoidsPhrases().evaluate(_ctx([note], metadata)).value < 1.0
+
+
+def test_avoids_phrases_scores_the_fraction_of_forbidden_phrases_kept_out():
+    # A score, not an assertion: the eval model writes "11 pounds" where the production
+    # model does not, and that should be visible and tracked without gating the build.
+    metadata = {"must_avoid": ["in summary", "on examination", "the owner reports", "appears"]}
+    note = _note(subjective="In summary, appears bright.")
+
+    result = AvoidsPhrases().evaluate(_ctx([note], metadata))
+
+    assert result.value == 0.5
+    assert isinstance(result.value, float)

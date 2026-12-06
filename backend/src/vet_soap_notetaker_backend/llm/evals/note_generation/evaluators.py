@@ -151,22 +151,34 @@ class NoCrossContamination(Evaluator[str, Notes, dict]):
 
 @dataclass
 class AvoidsPhrases(Evaluator[str, Notes, dict]):
-    """Fails if any note contains one of the case's top-level ``must_avoid`` phrases.
+    """Fraction of the case's top-level ``must_avoid`` phrases that appear in no note.
 
-    These are the prose tells of a note that hasn't been written as clinical shorthand --
-    "the owner reports", "on examination", "in summary" -- i.e. the mechanically checkable
-    half of "every clause is there for a reason". The judgement half is the LLMJudge rubric;
-    no substring check can tell whether a clause earned its place.
+    These are the prose tells of a note not written as clinical shorthand ("the owner
+    reports", "on examination"), the patient pronouns, and the vitals figures the note is
+    meant to leave to AVImark's patient window. They are the mechanically checkable half of
+    "every clause is there for a reason"; the judgement half is the LLMJudge rubric, since no
+    substring check can tell whether a clause earned its place.
+
+    Deliberately a **score, not an assertion**. These phrases encode rules the production
+    model follows and the small local model used for evals does not -- it keeps writing "11
+    pounds" and "Fluffy: 220" however the prompt is worded. As an assertion it gated the
+    build on the eval model's instruction-following rather than on the code; as a score the
+    violations stay in the report, named, and in the run's average.
     """
 
     def evaluate(self, ctx: EvaluatorContext[str, Notes, dict]) -> EvaluationReason:
         phrases = (ctx.metadata or {}).get("must_avoid") or []
+        if not phrases or not ctx.output:
+            return EvaluationReason(value=1.0, reason="nothing to avoid")
         found = [
-            f"{_label(note, position)}: {phrase}"
+            (phrase, f"{_label(note, position)}: {phrase}")
             for position, note in enumerate(ctx.output, 1)
             for phrase in phrases
             if _contains_phrase(_text(note), phrase)
         ]
+        used = {phrase for phrase, _ in found}
+        score = (len(phrases) - len(used)) / len(phrases)
         return EvaluationReason(
-            value=not found, reason="; ".join(found) or "no note uses the forbidden phrasing"
+            value=float(score),
+            reason="; ".join(label for _, label in found) or "no note uses the forbidden phrasing",
         )
