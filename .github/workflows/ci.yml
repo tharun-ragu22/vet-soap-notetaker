@@ -232,7 +232,9 @@ jobs:
           OLLAMA_BASE_URL: ${{ steps.remote_check.outputs.available == 'true' && secrets.REMOTE_OLLAMA_URL || 'http://localhost:11434' }}
         run: |
           echo "remote=${{ steps.remote_check.outputs.available }}"
-          curl -s --max-time 10 "$OLLAMA_BASE_URL/api/version" || echo "version unavailable"
+          curl -fsS --max-time 10 "$OLLAMA_BASE_URL/api/version" 2>/dev/null \
+            || echo "version unavailable"
+          echo
 
       - name: Run note generator evals
         working-directory: backend
