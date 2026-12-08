@@ -115,3 +115,21 @@ def test_generate_raises_note_parsing_error_when_the_reply_is_not_json():
 
     with pytest.raises(NoteParsingError):
         generator.generate("transcript")
+
+
+@respx.mock
+def test_generate_pins_the_sampler_to_greedy_decoding():
+    # See the ollama generator's copy of this test. The Messages API has no seed parameter,
+    # so temperature is the whole of what can be pinned here.
+    route = respx.post("https://api.anthropic.com/v1/messages").mock(
+        return_value=httpx.Response(
+            200, json={"content": [{"type": "text", "text": json.dumps(SOAP_PAYLOAD)}]}
+        )
+    )
+
+    generator = AnthropicNoteGenerator(api_key="sk-ant-test", model="claude-opus-5")
+    generator.generate("owner reports vomiting since yesterday")
+
+    sent_body = json.loads(route.calls.last.request.content)
+    assert sent_body["temperature"] == 0
+    assert "seed" not in sent_body

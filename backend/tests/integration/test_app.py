@@ -1,3 +1,4 @@
+import logging
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -709,6 +710,31 @@ def test_provider_error_body_is_a_safe_summary_without_the_raw_error(make_config
         assert response.status_code == 502
         assert response.json() == {"error": expected}
         assert "SECRET_KEY" not in response.text
+
+
+def test_a_parse_error_carrying_the_raw_reply_leaks_none_of_it(make_config, caplog):
+    # NoteParsingError.raw_text holds the model's reply, which is note text. The 502 body is
+    # shown on screen by both clients, and app.py logs provider failures into the backend log
+    # file, which is forwarded as diagnostic_log events -- so neither may ever carry it.
+    error = NoteParsingError(
+        "model did not return valid JSON: Expecting ',' delimiter: line 1 column 154",
+        raw_text='{"patients": [{"subjective": "V x3 since yesterday AM. Bella off food.',
+    )
+    pipeline = FakePipeline(note=_note(), transcript="t", note_error=error)
+    client = TestClient(create_app(config=make_config(), pipeline=pipeline, store=ExamStore()))
+
+    # /api/soap answers a note-gen failure with 202 (the transcript is saved, the note is
+    # pending), so regenerate is the route that actually renders a 502 here.
+    with caplog.at_level(logging.WARNING):
+        response = client.post("/api/soap/regenerate", json={"transcript": "t"})
+
+    assert response.status_code == 502
+    assert response.json() == {"error": "note generation failed (NoteParsingError)"}
+    for text in [response.text, caplog.text]:
+        assert "Bella" not in text
+        assert "V x3" not in text
+        assert "patients" not in text
+
 
 
 # --- several animals in one recording -----------------------------------------

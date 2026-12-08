@@ -155,3 +155,22 @@ def test_generate_raises_note_parsing_error_when_the_reply_is_not_json():
 
     with pytest.raises(NoteParsingError):
         generator.generate("transcript")
+
+
+@respx.mock
+def test_generate_pins_the_sampler_to_greedy_decoding():
+    # See the ollama generator's copy of this test. generateContent has no seed parameter,
+    # so temperature is the whole of what can be pinned here.
+    route = respx.post(GEMINI_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(SOAP_PAYLOAD)}]}}]},
+        )
+    )
+
+    generator = GeminiNoteGenerator(api_key="test-key", model="gemini-2.0-flash")
+    generator.generate("owner reports vomiting since yesterday")
+
+    sent_body = json.loads(route.calls.last.request.content)
+    assert sent_body["generationConfig"]["temperature"] == 0
+    assert "seed" not in sent_body["generationConfig"]

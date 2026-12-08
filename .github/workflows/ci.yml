@@ -201,6 +201,14 @@ jobs:
 
       - name: Start Ollama server
         if: steps.remote_check.outputs.available == 'false'
+        env:
+          # The default context window is 4096 tokens, and the system prompt is ~2000 of
+          # them. The longest eval transcripts then push the request past the window, Ollama
+          # slides it and drops the start of the prompt -- which is where the JSON-shape
+          # instruction lives -- so the model returns an empty or truncated reply and a
+          # perfectly good case dies as NoteParsingError. Six of 25 failed that way until
+          # the prompt was trimmed, and the longest case is still close to the edge.
+          OLLAMA_CONTEXT_LENGTH: "8192"
         run: |
           ollama serve &
           for i in $(seq 1 60); do
@@ -213,6 +221,20 @@ jobs:
       - name: Pull gemma4:e4b
         if: steps.remote_check.outputs.available == 'false'
         run: ollama pull gemma4:e4b
+
+      # Whether `response_format: {"type": "json_object"}` is honoured at all depends on the
+      # Ollama version, and malformed replies were costing 1-3 cases a run with no way to
+      # tell from the log which server produced them. Covers both paths: the remote tunnel's
+      # version is otherwise completely unknown to us. -s so a failure can't echo the URL,
+      # which is a secret.
+      - name: Report Ollama version
+        env:
+          OLLAMA_BASE_URL: ${{ steps.remote_check.outputs.available == 'true' && secrets.REMOTE_OLLAMA_URL || 'http://localhost:11434' }}
+        run: |
+          echo "remote=${{ steps.remote_check.outputs.available }}"
+          curl -fsS --max-time 10 "$OLLAMA_BASE_URL/api/version" 2>/dev/null \
+            || echo "version unavailable"
+          echo
 
       - name: Run note generator evals
         working-directory: backend

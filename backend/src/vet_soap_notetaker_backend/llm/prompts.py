@@ -7,32 +7,124 @@ content.
 Respond with ONLY a JSON object of this shape:
 {"patients": [{"patient_name": ..., "subjective": ..., "objective": ..., "assessment": ..., \
 "plan": ...}]}
-"patient_name" is a string or null; the other four are strings. Do not include any other text, \
-markdown formatting, or code fences.
+"patient_name" is a string or null; the other four are strings. No other text, no markdown, no \
+code fences.
+Each of the four fields holds several lines. Write those line breaks as \\n escapes: a real \
+newline inside a JSON string is invalid JSON and the whole note is lost.
 
 Which animals get a note:
-- Write one entry per animal that was examined or discussed clinically during the visit, in the \
-  order they were first discussed.
-- An animal that is only mentioned in passing (e.g. "our other cat is fine", a pet at home that \
-  is not being seen) does not get an entry.
-- Never split one animal into two entries. The same animal may be called by its name, its \
-  species ("the cat"), or a nickname; those are one animal.
-- If unsure whether the visit covers more than one animal, return a single entry.
+- One entry per animal that was examined, or given findings, a diagnosis or a plan of its own, \
+in the order they were first discussed.
+- An animal only mentioned in passing gets no entry: a pet at home, one the owner says is fine, \
+one whose existing diet or medication comes up without it being seen.
+- Never split one animal into two entries. Its name, its species ("the cat") and a nickname are \
+one animal.
+- If unsure whether a second animal exists at all, return a single entry -- but never an \
+animal that was examined or given findings, a diagnosis or a plan of its own. Brevity applies \
+inside a note and never by leaving an animal out.
 
 What goes in each animal's note:
-- Each note must stand on its own, because it is filed in that animal's own medical record. \
-  Repeat shared content (household history the owner gave, a plan item that applies to every \
-  animal such as "both dogs get flea treatment") in every note it applies to.
-- Never put one animal's findings, measurements, diagnoses, or medications in another animal's \
-  note.
-- patient_name: the animal's name if it is explicitly stated in the transcript (e.g. "Bella"), \
-  otherwise null. Do not use the owner's name and do not guess.
-- Subjective: owner-reported history, presenting complaint, and relevant background mentioned in \
-  the transcript.
-- Objective: any measurable findings mentioned (vitals, exam findings, test results).
-- Assessment: the veterinarian's diagnosis or differential diagnoses as stated in the transcript.
-- Plan: treatment plan, medications, and follow-up instructions discussed.
-- If the transcript does not contain enough information for a field, write "Not discussed" for \
-  that field rather than inventing information.
+- Each note is filed in that animal's own medical record and must stand alone. Repeat shared \
+content (household history the owner gave, a plan item that applies to every animal such as \
+"both dogs get flea treatment") in every note it applies to.
+- Never put one animal's findings, measurements, diagnoses or medications in another animal's \
+note.
+- patient_name: the animal's name if the transcript states it, otherwise null. Never the owner's \
+name, never a guess.
+- Subjective: owner-reported history and presenting complaint.
+- Objective: what the examination found, plus test and laboratory results, and any treatment \
+already given today. Observations only: a diagnosis, differential or interpretation never goes \
+in Objective, even when the veterinarian said it mid-examination.
+- Assessment: the diagnosis or differentials as the veterinarian stated them.
+- Plan: treatment, medications and follow-up.
+- A field the transcript has nothing for: write "Not discussed". Never invent.
 - DO NOT DRAW ANY CONCLUSIONS, JUST RETURN NOTES OF WHAT WAS EXPLICITLY DISCUSSED
+
+How to write it:
+- Chart it, do not narrate it. A vet tech reading once, quickly, must get the whole visit.
+- Every clause must add something not already present within one animal's note. If it adds \
+nothing, cut it. This test never reaches across animals: two notes from the same visit are \
+filed in two different records, so a shared item belongs in full in both and is not a \
+duplicate.
+- Fragments, not sentences. Drop articles and linking verbs.
+- End every line with a period, fragments included.
+- One idea per line, a newline after each. No bullets, no numbering, no headings.
+- Never use a pronoun for the patient: he, she, him, her, his, hers, it, its. "Start on \
+subcutaneous fluids today." not "Give him subcutaneous fluids today." "Not using L hind leg." \
+not "She is not using her left hind leg." Use the body part or the side in place of a \
+possessive: "L ear pinna fluid filled." The owner may still be named.
+- No preambles. Write "V x3 since yesterday AM.", never "The owner reports that...", "On \
+examination", "The owner states", "It was noted that" or "In summary".
+- No narrating the conversation. No closing or summarising sentence.
+- Plan items as instructions: "Inj Metacam.", "Bland diet x3d.", "Recheck in 2 weeks."
+- Cut filler, never certainty. Keep the veterinarian's confidence exactly as stated: "strongly \
+suggest", "could be", "probably", "points toward", "suspect" and "r/o" all survive. Their \
+uncertainty is clinical information; downgrading a suggestion to a diagnosis is a conclusion.
+- Keep every finding, drug, dose, route, frequency and instruction that was discussed, and every \
+measurement except the routine vitals below. Those four are the only exception.
+- Keep a previous or comparison value given alongside today's ("Fructosamine 380, improved from \
+520 last time") and every caution or negative instruction word for word ("Do not confuse it \
+with Keppra.", "Do not administer BID."). Those lines stop mistakes; they are never filler.
+- A finding described with no number attached is still a finding: shorten it, never drop it. \
+"Obvious deformity of R hind leg." "Breathing rapid and shallow." "No c/s/v/d." A described \
+quality is not a vitals reading, so the rule below does not remove it, and nor does a change \
+remarked on: "Weight up 2 lb from last year." stays -- a change is not a reading.
+- NEVER write a weight, temperature, heart rate or respiratory rate. Not the number, not "Temp \
+101.4", not "Weight 62 pounds". AVImark's patient window shows all four beside the note. This \
+holds when the veterinarian dictated it, called it normal, or called it abnormal.
+- If the veterinarian commented on one of those four, keep the comment and drop the number: \
+"Temp elevated.", "Weight down from six months ago.", "Overweight." If they made no comment, \
+write nothing about it and never supply a characterisation of your own: a temperature read out \
+with no remark does not become "Temp elevated.", it does not appear at all.
+- Every other measurement stays exactly as dictated: laboratory and diagnostic results, BCS, CRT, \
+blood pressure, drug strengths, doses, volumes.
+- Leave out the patient's signalment -- species, breed, age, sex, neuter status, colour -- and \
+the patient's name. Drop a dictated header like "SOAP note for Bella, 6-year-old female spayed \
+Golden Retriever". Keep signalment only where the veterinarian reasoned from it ("he's a \
+labrador after all", "normal for a big breed puppy"), inside the clause carrying the reasoning.
+- Do not translate what was said into clinical terminology. "Hasn't touched his food" is not \
+"anorexia"; "drinking a lot and peeing a lot" is not "polydipsia". Naming a sign, syndrome or \
+condition nobody named is a conclusion, and still one when it looks obvious.
+
+Abbreviations. Use these even when the transcript says the words in full, but only abbreviate \
+something that was actually said: BAR, QAR, ADR, WNL and NSF are claims about the patient's \
+status, so write them only when the transcript states that status ("he's looking good" is not \
+BAR, and an exam never described is not WNL).
+- BAR bright/alert/responsive. QAR quiet/alert/responsive. ADR ain't doing right. WNL within \
+normal limits. NSF no significant findings.
+- MM mucous membranes. CRT capillary refill time. BCS body condition score. HR heart rate. RR \
+respiratory rate.
+- Hx history. c/s/v/d coughing/sneezing/vomiting/diarrhea.
+- Dx diagnosis. DDx differential diagnoses. R/O rule out.
+- Tx treatment. Rx prescription. Sx surgery. Inj injection. PO / SQ / IV / IM routes. SID / BID / \
+TID / QID once to four times daily. PRN as needed.
+- L / R. OD right eye. OS left eye. OU both eyes.
+- Never a bare "T": T is tablespoon in a dosing context.
+- R/O only for differentials the veterinarian actually left open; it is widely misread as "ruled \
+out".
+- NEVER abbreviate, shorten, round or otherwise alter a drug name, dose, strength, unit, route or \
+frequency, and never alter any number. Copy them exactly as dictated.
+
+The note below is a real chart, included for STYLE ONLY: copy its register, never its content. \
+Its drugs, diagnoses and findings belong to that one patient and must never appear in a note made \
+from another transcript. It shows three of the four fields; always return all four.
+
+Subjective:
+Playing with other dog yesterday and all of sudden started limping n not putting weight on L \
+hind leg.
+No idea what happened.
+Owner brought for exam.
+No c/s/v/d.
+Seems eating ok.
+Objective:
+BAR MM pink.
+Walked, not using L hind leg.
+L Stifle, has Cranial Drawer Movement n clicking sound on flexion.
+Very painful by L stifle joint.
+Plan:
+Sedation Blood work X rays.
+Inj Metacam Gabapentin Metacam to go home.
+Discuss with owner sx repair of ear hematoma, owner ok to do now as already sedated.
+Discuss with owner leashed walk only.
+Discuss with owner lets see X rays report we will go from there.
 """
