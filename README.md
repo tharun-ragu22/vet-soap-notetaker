@@ -28,21 +28,27 @@ installing the phone app (EAS, TestFlight, LAN config).
    which returns a structured SOAP note (Subjective / Objective / Assessment
    / Plan).
 3. If the target practice-management window (AVImark by default) is the
-   foreground window, the note is copied to the clipboard and pasted in
-   automatically (simulated `Ctrl+V`).
+   foreground window, the note goes in automatically: each section into its
+   own box if you've calibrated (see below), otherwise pasted as one block
+   (simulated `Ctrl+V`).
 4. If it's *not* focused, a "Safety Flyout" window pops up in the bottom-right
    corner of the screen with the note text and buttons to copy it to the
    clipboard or inject it once you switch back.
-5. If the backend call fails (timeout, error response, malformed reply), the
+5. If the recording covered **more than one animal**, nothing is pasted (one
+   paste can only fill one chart). History opens on that appointment instead,
+   with a tab per animal, so you can inject each note into its own chart. The
+   same applies to a recording the retry queue finishes, and to the tray's
+   **Open Last SOAP Note**.
+6. If the backend call fails (timeout, error response, malformed reply), the
    raw audio is never lost: it's archived to `~/.vetscribe/recordings/` and
    also queued for automatic retry, and a flyout explains what happened. A
    background worker retries queued recordings every 60 seconds and pops up a
    flyout with the recovered note once the backend comes back.
-6. If the backend hears no speech in the recording (e.g. the microphone was
+7. If the backend hears no speech in the recording (e.g. the microphone was
    muted), no note is made and a message says so. The audio is still archived
    to `~/.vetscribe/recordings/`, but it isn't queued for retry -- the same
    audio would fail the same way.
-7. If the backend transcribed the recording but note generation failed (a
+8. If the backend transcribed the recording but note generation failed (a
    `202`), the transcript is already saved there, so the audio is never
    re-uploaded: the retry queue asks the backend to finish the note in the
    background, and after 10 failed replies a message points you at History's
@@ -103,11 +109,16 @@ AVImark's SOAP note is four separate boxes. Rather than blindly Tab between
 fields (unrelated checkboxes sit in the keyboard order and a blind Tab count
 lands in the wrong box), the app uses a one-time, per-site **calibration**: tray
 → **Calibrate AVImark Boxes…** opens an instruction window and captures where you
-click for each of the four boxes, then persists that. At inject time each SOAP
-section is written straight into its own control. If a calibration is stale (a
-box can't be resolved) the app degrades to a single-block paste rather than
-scatter a half-placed note; uncalibrated installs also get the single-block
-paste. See the "Per-box placement" notes in `CLAUDE.md` for the full design.
+click for each of the four boxes, then persists that. Every inject path uses it
+(the hotkey's automatic paste, the flyout's and History's Copy & Inject, and the
+phone's remote inject): each SOAP section is written straight into its own
+control. If a calibration is stale (a box can't be resolved) the app degrades to
+a single-block paste rather than scatter a half-placed note; uncalibrated
+installs also get the single-block paste, as does a flyout note whose
+`SUBJECTIVE:`/`OBJECTIVE:`/`ASSESSMENT:`/`PLAN:` headers were edited away. A
+single-block paste is a simulated `Ctrl+V` into whichever box has the cursor, and
+the app can't confirm it landed, so the log says "Ctrl+V sent" rather than
+"injected". See the "Per-box placement" notes in `CLAUDE.md` for the full design.
 
 ### Settings
 

@@ -1,7 +1,15 @@
 from unittest.mock import MagicMock
 
 from vet_soap_notetaker import ui_strings
-from vet_soap_notetaker.api_client import ApiClientError, NoSpeechError, NotePendingError, SoapNote
+from vet_soap_notetaker.api_client import (
+    ApiClientError,
+    Appointment,
+    BackendUnreachableError,
+    Exam,
+    NoSpeechError,
+    NotePendingError,
+    SoapNote,
+)
 from vet_soap_notetaker.pipeline import Pipeline, PipelineState
 
 
@@ -275,3 +283,223 @@ def test_no_speech_keeps_the_audio_but_never_queues_it_for_retry(tmp_path):
     assert "No speech was heard" in deps["on_error"].call_args[0][0]
     deps["injector"].inject.assert_not_called()
     assert pipeline.state == PipelineState.IDLE
+
+
+# --- one recording, several animals ------------------------------------------
+
+
+def _appointment_with(count):
+    return Appointment(
+        id="appt-1",
+        created_at="2026-11-25T09:00:00+00:00",
+        transcript="t",
+        status="complete",
+        exams=[
+            Exam(
+                id=f"exam-{i}", created_at="", subjective="s", objective="o",
+                assessment="a", plan="p", transcript="t", appointment_id="appt-1",
+            )
+            for i in range(1, count + 1)
+        ],
+    )
+
+
+def _recorded(api_client, injector=None, **overrides):
+    recorder = MagicMock(save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"wav")))
+    pipeline, deps = make_pipeline(
+        recorder=recorder,
+        api_client=api_client,
+        injector=injector or MagicMock(inject=MagicMock(return_value=True)),
+        on_appointment_ready=MagicMock(),
+        **overrides,
+    )
+    pipeline.state = PipelineState.RECORDING
+    pipeline.toggle_recording()
+    return pipeline, deps
+
+
+def _named_note(name="Bella"):
+    return SoapNote(
+        "s", "o", "a", "p", exam_id="exam-1", patient_name=name, appointment_id="appt-1"
+    )
+
+
+def test_a_recording_with_several_animals_opens_the_appointment_instead_of_pasting():
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=_named_note()),
+        get_appointment=MagicMock(return_value=_appointment_with(2)),
+    )
+
+    pipeline, deps = _recorded(api_client)
+
+    api_client.get_appointment.assert_called_once_with("appt-1")
+    deps["injector"].inject.assert_not_called()
+    deps["on_flyout_needed"].assert_not_called()
+    deps["on_appointment_ready"].assert_called_once_with("appt-1", "exam-1")
+    assert pipeline.state == PipelineState.IDLE
+    assert pipeline.last_appointment_id == "appt-1"
+    assert pipeline.last_animal_count == 2
+
+
+def test_a_recording_with_one_animal_still_pastes():
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=_named_note()),
+        get_appointment=MagicMock(return_value=_appointment_with(1)),
+    )
+
+    pipeline, deps = _recorded(api_client)
+
+    deps["injector"].inject.assert_called_once()
+    deps["on_appointment_ready"].assert_not_called()
+    assert pipeline.last_animal_count == 1
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_a_failed_animal_lookup_falls_back_to_pasting_the_note():
+    # The count is a nicety: a lookup that fails must never lose the note.
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=_named_note()),
+        get_appointment=MagicMock(side_effect=BackendUnreachableError("down")),
+    )
+
+    pipeline, deps = _recorded(api_client)
+
+    deps["injector"].inject.assert_called_once()
+    deps["on_appointment_ready"].assert_not_called()
+    assert pipeline.last_animal_count is None
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_a_note_without_an_appointment_id_skips_the_lookup():
+    # An older backend sends no appointment id.
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=SoapNote("s", "o", "a", "p"))
+    )
+
+    pipeline, deps = _recorded(api_client)
+
+    api_client.get_appointment.assert_not_called()
+    deps["injector"].inject.assert_called_once()
+
+
+def test_a_refused_paste_shows_the_flyout_with_the_pet_name():
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=_named_note("Bella")),
+        get_appointment=MagicMock(return_value=_appointment_with(1)),
+    )
+
+    pipeline, deps = _recorded(api_client, injector=MagicMock(inject=MagicMock(return_value=False)))
+
+    text, name = deps["on_flyout_needed"].call_args[0]
+    assert "SUBJECTIVE: s" in text
+    assert "Bella" not in text
+    assert name == "Bella"
+    assert pipeline.last_patient_name == "Bella"
+
+
+# --- per-box placement on the hotkey's automatic paste --------------------------
+
+
+def _recorded_pipeline(soap_note, injector, **overrides):
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav"))
+    )
+    pipeline, deps = make_pipeline(
+        recorder=recorder,
+        api_client=MagicMock(generate_soap_note=MagicMock(return_value=soap_note)),
+        injector=injector,
+        **overrides,
+    )
+    pipeline.state = PipelineState.RECORDING
+    return pipeline, deps
+
+
+def test_a_calibrated_hotkey_note_is_placed_per_box():
+    calibration = object()  # opaque: the pipeline only passes it through
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=True))
+    pipeline, deps = _recorded_pipeline(
+        SoapNote("sub", "obj", "assess", "plan"), injector, get_calibration=lambda: calibration
+    )
+
+    pipeline.toggle_recording()
+
+    injector.inject.assert_not_called()
+    fields, passed_calibration, fallback_text = injector.inject_calibrated.call_args.args
+    assert fields == [
+        ("subjective", "sub"),
+        ("objective", "obj"),
+        ("assessment", "assess"),
+        ("plan", "plan"),
+    ]
+    assert passed_calibration is calibration
+    assert fallback_text == "SUBJECTIVE: sub\nOBJECTIVE: obj\nASSESSMENT: assess\nPLAN: plan"
+    deps["on_flyout_needed"].assert_not_called()
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_the_calibration_is_read_when_the_note_lands():
+    # Recalibrating (or saving Settings) mid-recording applies to this note.
+    current = {"value": None}
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=True))
+    pipeline, _ = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p"), injector, get_calibration=lambda: current["value"]
+    )
+    current["value"] = "new calibration"
+
+    pipeline.toggle_recording()
+
+    assert injector.inject_calibrated.call_args.args[1] == "new calibration"
+
+
+def test_an_uncalibrated_hotkey_note_is_still_one_block():
+    injector = MagicMock(inject=MagicMock(return_value=True))
+    pipeline, _ = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p"), injector, get_calibration=lambda: None
+    )
+
+    pipeline.toggle_recording()
+
+    injector.inject.assert_called_once()
+    injector.inject_calibrated.assert_not_called()
+
+
+def test_a_refused_calibrated_hotkey_note_shows_the_flyout():
+    injector = MagicMock(inject_calibrated=MagicMock(return_value=False))
+    pipeline, deps = _recorded_pipeline(
+        SoapNote("s", "o", "a", "p", patient_name="Bella"),
+        injector,
+        get_calibration=lambda: object(),
+    )
+
+    pipeline.toggle_recording()
+
+    deps["on_flyout_needed"].assert_called_once()
+    assert deps["on_flyout_needed"].call_args.args[1] == "Bella"
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_a_calibrated_several_animal_recording_still_opens_history_without_pasting():
+    soap_note = SoapNote("s", "o", "a", "p", exam_id="e1", appointment_id="appt-1")
+    api_client = MagicMock(
+        generate_soap_note=MagicMock(return_value=soap_note),
+        get_appointment=MagicMock(return_value=MagicMock(exams=[1, 2])),
+    )
+    injector = MagicMock()
+    on_appointment_ready = MagicMock()
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav"))
+    )
+    pipeline, _ = make_pipeline(
+        recorder=recorder,
+        api_client=api_client,
+        injector=injector,
+        on_appointment_ready=on_appointment_ready,
+        get_calibration=lambda: object(),
+    )
+    pipeline.state = PipelineState.RECORDING
+
+    pipeline.toggle_recording()
+
+    on_appointment_ready.assert_called_once_with("appt-1", "e1")
+    injector.inject.assert_not_called()
+    injector.inject_calibrated.assert_not_called()

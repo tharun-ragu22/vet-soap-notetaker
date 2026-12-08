@@ -207,6 +207,107 @@ def test_search_filters_appointments_by_pet_name(tk_root):
     assert window.listbox.size() == 3
 
 
+
+# --- The search box's greyed-out placeholder -------------------------------------
+
+
+def _placeholder_shown(window):
+    return window.search_placeholder.winfo_manager() == "place"
+
+
+def test_an_empty_search_box_shows_a_grey_search_placeholder(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    assert _placeholder_shown(window)
+    assert window.search_placeholder.cget("text") == "Search"
+    assert window.search_placeholder.cget("fg") == "grey50"
+    # The placeholder sits inside the entry and never becomes the search text.
+    assert window.search_placeholder.master is window.search_entry
+    assert window.search_var.get() == ""
+    assert window.listbox.size() == 1
+
+
+def test_the_search_label_stays_above_the_box(tk_root):
+    window = make_window(tk_root, [])
+
+    labels = [
+        w.cget("text")
+        for w in window.search_entry.master.winfo_children()
+        if isinstance(w, tkinter.Label)
+    ]
+    assert "Search by pet name" in labels
+
+
+def test_typing_hides_the_placeholder_and_clearing_brings_it_back(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    window.search_var.set("max")
+    assert not _placeholder_shown(window)
+
+    window.search_var.set("")
+    assert _placeholder_shown(window)
+
+
+def test_clearing_a_search_to_open_an_appointment_brings_the_placeholder_back(tk_root):
+    window = make_window(
+        tk_root, [make_appointment("a2", names=("Rex",)), make_appointment("a1", names=("Bella",))]
+    )
+    window.search_var.set("rex")
+
+    window.select_appointment("a1")
+
+    assert _placeholder_shown(window)
+
+
+def test_clicking_the_placeholder_focuses_the_search_box(tk_root):
+    window = make_window(tk_root, [])
+    window.update()
+    # Checked through the call, not focus_get(): a CI desktop may never give the
+    # window real keyboard focus, so focus_get() is None there whatever we do.
+    focused = []
+    window.search_entry.focus_set = lambda: focused.append(True)
+
+    window.search_placeholder.event_generate("<Button-1>")
+    window.update()
+
+    assert focused == [True]
+
+
+# --- Resizable sidebar ------------------------------------------------------------
+
+
+def test_the_list_and_the_detail_sit_either_side_of_a_draggable_divider(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+
+    panes = [str(pane) for pane in window.panes.panes()]
+    assert panes == [str(window.sidebar), str(window.detail)]
+
+
+def test_dragging_the_divider_widens_and_narrows_the_list(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+    window.update()
+    start = window.sidebar.winfo_width()
+
+    window.panes.sash_place(0, start + 150, 0)
+    window.update()
+    assert window.sidebar.winfo_width() > start
+    assert window.listbox.winfo_width() > start - 30  # the rows widen with it
+
+    window.panes.sash_place(0, start - 100, 0)
+    window.update()
+    assert window.sidebar.winfo_width() < start
+
+
+def test_the_list_can_not_be_dragged_away_entirely(tk_root):
+    window = make_window(tk_root, [make_appointment("a1", names=("Bella",))])
+    window.update()
+
+    window.panes.sash_place(0, 0, 0)
+    window.update()
+
+    assert window.sidebar.winfo_width() >= 120
+
+
 # --- A complete appointment: one tab per animal ---------------------------------
 
 
@@ -718,6 +819,20 @@ def test_select_appointment_switches_an_open_window(tk_root):
 
     assert window.tabs[0].name_var.get() == "Bella"
     assert window.listbox.curselection() == (1,)
+
+
+def test_select_appointment_clears_a_search_that_hides_it(tk_root):
+    # A new recording opened from the hotkey must show even if the vet left a
+    # search in the box that doesn't match it.
+    window = make_window(
+        tk_root, [make_appointment("a2", names=("Rex",)), make_appointment("a1", names=("Bella",))]
+    )
+    window.search_var.set("rex")
+
+    window.select_appointment("a1")
+
+    assert window.search_var.get() == ""
+    assert window.tabs[0].name_var.get() == "Bella"
 
 
 # --- Live refresh ----------------------------------------------------------------
