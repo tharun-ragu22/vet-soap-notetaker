@@ -81,3 +81,40 @@ def test_calibrated_injection_routes_each_section_to_its_box(layout):
         _wait_for_fill(app, "plan", SAMPLE_NOTE["plan"])
         actual = {section: app.box_text(section) for section in SAMPLE_NOTE}
         assert actual == dict(SAMPLE_NOTE), f"layout {layout}: {actual!r}"
+
+
+# A note in the style the prompt actually produces: one idea per line. Written with
+# bare "\n", the way every note is held inside the app.
+MULTI_LINE_NOTE = {
+    "subjective": "Vomiting since yesterday.\nStill drinking.\nNo diarrhoea.",
+    "objective": "T 101.8F, HR 110.\nAbdomen soft, non-painful.",
+    "assessment": "Dietary-indiscretion gastroenteritis.\nNo evidence of obstruction.",
+    "plan": "Bland diet 3 days.\nMetoclopramide.\nRecheck if vomiting past 48h.",
+}
+
+
+def test_an_injected_note_keeps_its_line_breaks():
+    """A multi-line section must arrive as several lines, not one run-on line.
+
+    The boxes are real ES_MULTILINE EDIT controls, and those break lines only on
+    CRLF -- a bare "\\n" is a character they render as nothing, so the whole
+    one-idea-per-line style collapsed at the last step. An EDIT control stores and
+    returns CRLF, so the read-back is what proves the conversion happened.
+
+    The Tk mock in mock_avimark.py cannot catch this: tk.Text renders "\\n" as a line
+    break perfectly well. Only a native control can.
+    """
+    with _MockOnThread(1) as app:
+        injector = AvimarkInjector(title_marker="AVImark")
+
+        calibrate_and_inject(app, injector, note=MULTI_LINE_NOTE)
+
+        _wait_for_fill(app, "plan", "Metoclopramide")
+        actual = {section: app.box_text(section) for section in MULTI_LINE_NOTE}
+        expected = {
+            section: text.replace("\n", "\r\n") for section, text in MULTI_LINE_NOTE.items()
+        }
+        assert actual == expected, f"line breaks lost: {actual!r}"
+        # Said again as the thing a reader should take away: four lines in, four
+        # lines out, not one.
+        assert len(app.box_text("plan").splitlines()) == 3

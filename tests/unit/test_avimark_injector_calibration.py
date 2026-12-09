@@ -180,7 +180,7 @@ def test_paste_calibrated_sets_each_box_text_in_order(mocker):
         side_effect=_as_match(lambda parent, box: _hwnd_for(box, hwnds)),
     )
     setter = mocker.patch.object(injector, "_set_control_text")
-    mocker.patch.object(injector, "_text_length", return_value=0)
+    mocker.patch.object(injector, "_text_length", side_effect=_took_the_paste())
 
     ok = injector._paste_calibrated(999, _fields(), _full_calibration())
 
@@ -210,6 +210,7 @@ def test_paste_calibrated_leaves_the_whole_note_on_the_clipboard(mocker):
     clip = mocker.patch.object(
         injector, "copy_to_clipboard", side_effect=lambda t: calls.append(("clip", t))
     )
+    mocker.patch.object(injector, "_text_length", side_effect=_took_the_paste())
 
     ok = injector._paste_calibrated(999, _fields(), _full_calibration(), clipboard_text="FULL NOTE")
 
@@ -500,3 +501,174 @@ def test_last_result_for_the_calibrated_inject(mocker, pasted, foreground, targe
     injector.focus_and_inject_fields_calibrated(_fields(), _full_calibration(), "note")
 
     assert injector.last_result == expected
+
+
+# --- verifying the paste, and what a partial one must not do ------------------
+
+
+def _took_the_paste(length=6):
+    """``_text_length`` side effect for a control that accepted the whole paste."""
+    return lambda hwnd: length
+
+
+def _clipboard_busy():
+    from vet_soap_notetaker import avimark_injector
+
+    return avimark_injector._CLIPBOARD_ERROR("access denied")
+
+
+def _resolving(mocker, injector, hwnds=None):
+    hwnds = hwnds or {"subjective": 1, "objective": 2, "assessment": 3, "plan": 4}
+    mocker.patch.object(
+        injector,
+        "match_calibration_box",
+        side_effect=_as_match(lambda parent, box: _hwnd_for(box, hwnds)),
+    )
+
+
+def test_paste_calibrated_counts_the_windows_line_breaks_it_sent(mocker):
+    # The control stores CRLF, so a two-line section comes back one character longer
+    # per break. Comparing against len(text) would read every multi-line box as short.
+    injector = AvimarkInjector()
+    _resolving(mocker, injector)
+    mocker.patch.object(injector, "_set_control_text")
+    mocker.patch.object(injector, "_text_length", side_effect=_took_the_paste(length=9))
+
+    ok = injector._paste_calibrated(
+        999, _fields(subjective="a\nb", objective="a\nb", assessment="a\nb", plan="a\nb"), _full_calibration()
+    )
+
+    # "a\r\nb" is 4 characters, not 3 -- 9 would be wrong for either, so assert the
+    # boxes were judged short and the paste did not claim success.
+    assert ok is False
+
+
+def test_paste_calibrated_retries_a_box_that_did_not_take_the_paste(mocker):
+    # WM_PASTE makes the *control* read the clipboard, so it can silently fail even
+    # when our own write succeeded -- and it reports nothing back. The box's length
+    # is the only signal.
+    injector = AvimarkInjector()
+    _resolving(mocker, injector)
+    setter = mocker.patch.object(injector, "_set_control_text")
+    lengths = {1: [6], 2: [0, 6], 3: [6], 4: [6]}
+    mocker.patch.object(injector, "_text_length", side_effect=lambda hwnd: lengths[hwnd].pop(0))
+
+    ok = injector._paste_calibrated(999, _fields(), _full_calibration())
+
+    assert ok is True
+    assert setter.call_args_list.count(mocker.call(2, "O text")) == 2
+
+
+def test_a_box_that_never_takes_the_text_is_reported_as_a_partial(mocker):
+    injector = AvimarkInjector()
+    _resolving(mocker, injector)
+    setter = mocker.patch.object(injector, "_set_control_text")
+    mocker.patch.object(injector, "_text_length", side_effect=lambda hwnd: 0 if hwnd == 3 else 6)
+
+    ok = injector._paste_calibrated(999, _fields(), _full_calibration())
+
+    assert ok is False
+    assert injector.last_result == "partial_per_box"
+    assert injector.last_missing_sections == ["assessment"]
+    # The later boxes are still attempted -- a lock held for one box has very likely
+    # cleared by the next, and stopping throws away a box that would have worked.
+    assert mocker.call(4, "P text") in setter.call_args_list
+
+
+def test_a_clipboard_failure_on_one_box_still_tries_the_rest(mocker):
+    injector = AvimarkInjector()
+    _resolving(mocker, injector)
+
+    def set_text(hwnd, text):
+        if hwnd == 3:
+            raise _clipboard_busy()
+
+    setter = mocker.patch.object(injector, "_set_control_text", side_effect=set_text)
+    mocker.patch.object(injector, "_text_length", side_effect=_took_the_paste())
+
+    ok = injector._paste_calibrated(999, _fields(), _full_calibration())
+
+    assert ok is False
+    assert injector.last_result == "partial_per_box"
+    assert injector.last_missing_sections == ["assessment"]
+    assert mocker.call(4, "P text") in setter.call_args_list
+
+
+def test_no_box_taking_the_text_is_not_a_partial(mocker):
+    # Nothing was written, so the caller is free to fall back to a single block.
+    injector = AvimarkInjector()
+    _resolving(mocker, injector)
+    mocker.patch.object(injector, "_set_control_text", side_effect=_clipboard_busy())
+    mocker.patch.object(injector, "_text_length", side_effect=_took_the_paste())
+
+    ok = injector._paste_calibrated(999, _fields(), _full_calibration())
+
+    assert ok is False
+    assert injector.last_result != "partial_per_box"
+    assert injector.last_missing_sections == list(SOAP_SECTIONS)
+
+
+def test_a_partial_paste_never_falls_back_to_a_single_block(mocker):
+    # The single-block fallback pastes the *whole* note into one box. On top of boxes
+    # that already hold their sections that's a worse mess than a missing section, so
+    # a partial must stop here.
+    mocker.patch("vet_soap_notetaker.avimark_injector.win32gui")
+    mocker.patch.object(AvimarkInjector, "_remembered_target", return_value=111)
+    mocker.patch.object(AvimarkInjector, "_raise_window")
+    mocker.patch.object(AvimarkInjector, "is_avimark_foreground", return_value=True)
+    copy = mocker.patch.object(AvimarkInjector, "copy_to_clipboard")
+    ctrl_v = mocker.patch.object(AvimarkInjector, "_send_ctrl_v")
+
+    injector = AvimarkInjector()
+
+    def partial(*args, **kwargs):
+        injector.last_result = "partial_per_box"
+        injector.last_missing_sections = ["plan"]
+        return False
+
+    mocker.patch.object(injector, "_paste_calibrated", side_effect=partial)
+
+    injected = injector.focus_and_inject_fields_calibrated(
+        _fields(), _full_calibration(), "the whole note"
+    )
+
+    assert injected is False
+    ctrl_v.assert_not_called()
+    assert injector.last_result == "partial_per_box"
+    copy.assert_not_called()
+
+
+def test_a_dead_clipboard_on_the_fallback_path_refuses_instead_of_raising(mocker):
+    # The single-block fallback starts by copying the note, so if the clipboard is
+    # what failed it lands straight back on it. Refuse cleanly: the caller shows the
+    # safety flyout, which has the note on screen.
+    mocker.patch("vet_soap_notetaker.avimark_injector.win32gui")
+    mocker.patch.object(AvimarkInjector, "_remembered_target", return_value=111)
+    mocker.patch.object(AvimarkInjector, "_raise_window")
+    mocker.patch.object(AvimarkInjector, "is_avimark_foreground", return_value=True)
+    mocker.patch.object(AvimarkInjector, "_paste_calibrated", return_value=False)
+    mocker.patch.object(AvimarkInjector, "copy_to_clipboard", side_effect=_clipboard_busy())
+    ctrl_v = mocker.patch.object(AvimarkInjector, "_send_ctrl_v")
+
+    injector = AvimarkInjector()
+    injected = injector.focus_and_inject_fields_calibrated(
+        _fields(), _full_calibration(), "the whole note"
+    )
+
+    assert injected is False
+    assert injector.last_result == "refused_clipboard"
+    ctrl_v.assert_not_called()
+
+
+def test_a_stale_partial_does_not_suppress_the_next_inject_s_fallback(mocker):
+    # last_result survives between injects, so a partial one must not make the *next*
+    # inject (which failed for an unrelated reason, e.g. a stale calibration) skip
+    # the single-block fallback it should have had.
+    injector = AvimarkInjector()
+    injector.last_result = "partial_per_box"
+    mocker.patch.object(injector, "match_calibration_box", return_value=None)
+
+    ok = injector._paste_calibrated(999, _fields(), _full_calibration())
+
+    assert ok is False
+    assert injector.last_result != "partial_per_box"

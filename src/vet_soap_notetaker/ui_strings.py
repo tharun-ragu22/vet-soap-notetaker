@@ -88,6 +88,28 @@ BUTTON_REMOVE_ANIMAL = "Remove Animal"
 BUTTON_RETRY = "Retry"
 BUTTON_GENERATE_NOTES_NOW = "Generate Notes Now"
 BUTTON_BUSY = "Working…"
+# Shown on the inject button while the note is going into AVImark's boxes. Distinct
+# from BUTTON_BUSY, which History uses for its backend calls.
+BUTTON_INJECTING = "Injecting…"
+
+# Shown when some boxes took their section and some didn't. Naming the sections and
+# the recovery matters: a re-inject is select-all-then-paste, so clicking again
+# rewrites the boxes that landed with the same text and fills the ones that didn't --
+# the vet's natural fear is that it would double the text up.
+INJECT_PARTIAL = (
+    "{sections} could not be pasted into AVImark - another program was holding the "
+    "Windows clipboard.\n\n"
+    "Click {button} again to finish. The sections already in the chart will be "
+    "rewritten with the same text, not doubled up."
+)
+
+# Shown when the clipboard couldn't be had at all. Without this the vet concludes
+# AVImark or the note is broken, when the cause is a third program holding the
+# clipboard and the fix is to close it.
+INJECT_CLIPBOARD_BUSY = (
+    "Another program is holding the Windows clipboard, so the note could not be "
+    "pasted. It is shown here and saved in History."
+)
 BUTTON_SAVE_CHANGES = "Save Changes"
 BUTTON_REGENERATE = "Regenerate from Transcript"
 BUTTON_REGENERATE_BUSY = "Regenerating…"

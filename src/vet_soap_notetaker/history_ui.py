@@ -4,7 +4,7 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, ttk
 
-from vet_soap_notetaker import ui_strings
+from vet_soap_notetaker import ui_busy, ui_strings
 from vet_soap_notetaker.api_client import ApiClientError, Exam, ExamDraft
 from vet_soap_notetaker.appointment_merge import merge_regenerated
 from vet_soap_notetaker.window_icon import apply_window_icon
@@ -543,7 +543,30 @@ class HistoryWindow(tk.Toplevel):
             saved = self._save()
             if saved is not None and index < len(saved.exams):
                 exam = saved.exams[index]
-        self.on_copy_and_inject(exam)
+        # The inject blocks the Tk loop for a moment (it cycles the clipboard through
+        # the calibrated boxes, retrying one another program is holding), so say so
+        # and refuse clicks until it's done. Copy goes off too: it writes the
+        # clipboard as well, so a click mid-paste would contend with it.
+        with ui_busy.busy(
+            self,
+            self._action_buttons(),
+            active=tab.inject_button,
+            label=ui_strings.BUTTON_INJECTING,
+        ):
+            self.on_copy_and_inject(exam)
+
+    def _action_buttons(self):
+        """Every button that acts on the shown appointment, for the busy state."""
+        buttons = [
+            self.save_button,
+            self.regenerate_button,
+            self.delete_button,
+            self.retry_button,
+            self.generate_button,
+        ]
+        for tab in self.tabs:
+            buttons.extend([tab.inject_button, tab.copy_button, tab.remove_button])
+        return buttons
 
     def _on_copy(self, tab):
         self.on_copy_to_clipboard(self._tab_exam(tab).soap_text)
