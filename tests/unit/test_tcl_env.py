@@ -6,6 +6,26 @@ import pytest
 from tests.tcl_env import ensure_tcl_tk_library_paths
 
 
+@pytest.fixture(autouse=True)
+def _restore_tcl_env():
+    """Put TCL_LIBRARY/TK_LIBRARY back however these tests leave them.
+
+    ``monkeypatch.delenv(..., raising=False)`` on a variable that wasn't set records
+    nothing to undo, so the value ``ensure_tcl_tk_library_paths`` then writes with a
+    plain ``os.environ[...]`` survived teardown -- pointing every later test at a
+    tmp_path that no longer exists. The next test to build a Tk root died with
+    ``invalid command name "tcl_findLibrary"``, which only showed up once a Tk-using
+    module happened to sort after this one.
+    """
+    before = {name: os.environ.get(name) for name in ("TCL_LIBRARY", "TK_LIBRARY")}
+    yield
+    for name, value in before.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
 def _make_fake_tcl_tree(tmp_path):
     # Mirror a real Windows Tcl install: a `tcl8` "Tcl Modules" directory with
     # no init.tcl (the decoy that also matches glob("tcl8*")), plus the real

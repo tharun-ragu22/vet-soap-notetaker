@@ -1457,7 +1457,7 @@ def test_a_calibrated_inject_reports_how_each_box_was_found_and_filled(mocker):
 
 def test_history_open_inject_and_copy_are_reported(mocker, tmp_path):
     mock_history_window = mocker.patch("vet_soap_notetaker.main.HistoryWindow")
-    mocker.patch("vet_soap_notetaker.main.pyperclip")
+    mocker.patch("vet_soap_notetaker.main.clipboard.copy")
     tray_app, tracker = _tracked_app(mocker)
     _inject_returns(mocker, tray_app, "focus_and_inject", True, "single_block")
 
@@ -1476,7 +1476,7 @@ def test_history_open_inject_and_copy_are_reported(mocker, tmp_path):
 def test_flyout_buttons_are_reported(mocker):
     mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
     mocker.patch("vet_soap_notetaker.main.HistoryWindow")
-    mocker.patch("vet_soap_notetaker.main.pyperclip")
+    mocker.patch("vet_soap_notetaker.main.clipboard.copy")
     tray_app, tracker = _tracked_app(mocker)
     _inject_returns(mocker, tray_app, "focus_and_inject", True, "single_block")
 
@@ -1619,7 +1619,7 @@ def test_no_desktop_event_ever_carries_patient_data(mocker, tmp_path):
     mock_flyout_cls = mocker.patch("vet_soap_notetaker.main.FlyoutWindow")
     mock_history_window = mocker.patch("vet_soap_notetaker.main.HistoryWindow")
     mock_settings_cls = mocker.patch("vet_soap_notetaker.main.SettingsWindow")
-    mocker.patch("vet_soap_notetaker.main.pyperclip")
+    mocker.patch("vet_soap_notetaker.main.clipboard.copy")
     mocker.patch("vet_soap_notetaker.main.autostart", AUTOSTART_FLAG="--autostart")
     mocker.patch("vet_soap_notetaker.hotkey_listener.keyboard.Listener")
     mocker.patch("vet_soap_notetaker.main.CONFIG_PATH", tmp_path / "config.json")
@@ -1823,3 +1823,74 @@ def test_the_hotkey_pipeline_reads_the_live_calibration(mocker):
     tray_app, _, _ = build_app(config=config, tk_root=MagicMock())
 
     assert isinstance(tray_app.pipeline.get_calibration(), BoxCalibration)
+
+
+def test_a_partial_per_box_inject_says_which_sections_are_missing(mocker):
+    # Some boxes hold their section and some don't. The chart already has most of
+    # the note, so what the vet needs is the names of what's missing and the fact
+    # that clicking again finishes it (a re-inject is select-all-then-paste, so it
+    # rewrites the boxes that landed with the same text).
+    from vet_soap_notetaker.api_client import SoapNote
+    from vet_soap_notetaker.main import inject_note
+
+    injector = MagicMock()
+    injector.focus_and_inject_fields_calibrated.return_value = False
+    injector.last_result = "partial_per_box"
+    injector.last_missing_sections = ["assessment", "plan"]
+    note = SoapNote(subjective="s", objective="o", assessment="a", plan="p")
+    fallback = MagicMock()
+    message = MagicMock()
+
+    result = inject_note(
+        injector, object(), note, on_fallback=fallback, on_message=message
+    )
+
+    assert result is False
+    said = message.call_args.args[0]
+    assert "Assessment" in said and "Plan" in said
+    assert ui_strings.BUTTON_COPY_AND_INJECT in said
+    # No safety flyout: its whole-note paste would go on top of the boxes that
+    # already landed, which is a worse mess than a missing section.
+    fallback.assert_not_called()
+
+
+def test_a_clipboard_held_by_another_program_is_explained(mocker):
+    # Otherwise the vet's conclusion is that AVImark or the note is broken, when the
+    # actual cause is a third program and the actual fix is unrelated to both.
+    from vet_soap_notetaker.api_client import SoapNote
+    from vet_soap_notetaker.main import inject_note
+
+    injector = MagicMock()
+    injector.focus_and_inject_fields_calibrated.return_value = False
+    injector.last_result = "refused_clipboard"
+    injector.last_missing_sections = []
+    note = SoapNote(subjective="s", objective="o", assessment="a", plan="p")
+    fallback = MagicMock()
+    message = MagicMock()
+
+    result = inject_note(
+        injector, object(), note, on_fallback=fallback, on_message=message
+    )
+
+    assert result is False
+    assert message.call_args.args[0] == ui_strings.INJECT_CLIPBOARD_BUSY
+    # Nothing was written, so the note still goes on screen to read off.
+    fallback.assert_called_once_with(_EXPECTED_NOTE)
+
+
+def test_an_ordinary_refusal_is_not_given_a_clipboard_explanation(mocker):
+    from vet_soap_notetaker.api_client import SoapNote
+    from vet_soap_notetaker.main import inject_note
+
+    injector = MagicMock()
+    injector.focus_and_inject_fields_calibrated.return_value = False
+    injector.last_result = "refused_no_window"
+    injector.last_missing_sections = []
+    note = SoapNote(subjective="s", objective="o", assessment="a", plan="p")
+    fallback = MagicMock()
+    message = MagicMock()
+
+    inject_note(injector, object(), note, on_fallback=fallback, on_message=message)
+
+    message.assert_not_called()
+    fallback.assert_called_once_with(_EXPECTED_NOTE)

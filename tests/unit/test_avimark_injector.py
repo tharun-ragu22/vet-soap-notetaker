@@ -1,4 +1,22 @@
+import pytest
+
 from vet_soap_notetaker.avimark_injector import AvimarkInjector
+
+
+def _injector_module():
+    from vet_soap_notetaker import avimark_injector
+
+    return avimark_injector
+
+
+def _clipboard_busy():
+    """What OpenClipboard raises while another process holds the clipboard.
+
+    Built from the module's own error type so this works both on Windows (a real
+    ``pywintypes.error``) and here, where ``tests/conftest.py`` stubs pywintypes out
+    and the type falls back to OSError.
+    """
+    return _injector_module()._CLIPBOARD_ERROR("access denied")
 
 
 def test_is_avimark_foreground_returns_true_when_title_contains_avimark(mocker):
@@ -354,3 +372,47 @@ def test_last_result_for_the_hotkey_inject(mocker):
     _one_window(mocker, foreground=False)
     injector.inject("note")
     assert injector.last_result == "refused_not_foreground"
+
+
+# --- clipboard: Windows line endings, and a clipboard another app may hold ----
+
+
+def test_copy_to_clipboard_gives_a_multi_line_section_windows_line_endings(mocker):
+    # AVImark's boxes break lines only on CRLF; a bare \n renders as nothing, so a
+    # note written one idea per line arrives as one run-on line.
+    mock_win32clipboard = mocker.patch("vet_soap_notetaker.avimark_injector.win32clipboard")
+
+    AvimarkInjector().copy_to_clipboard("BAR, eating well.\nNo vomiting.")
+
+    mock_win32clipboard.SetClipboardText.assert_called_once_with(
+        "BAR, eating well.\r\nNo vomiting.", mock_win32clipboard.CF_UNICODETEXT
+    )
+
+
+def test_copy_to_clipboard_retries_a_clipboard_another_app_is_holding(mocker):
+    # Only one process may hold the Windows clipboard at a time and OpenClipboard
+    # fails rather than waiting, so a watcher (Win+V clipboard history, a clipboard
+    # manager, AVImark itself) makes it fail for a few milliseconds at a time.
+    mock_win32clipboard = mocker.patch("vet_soap_notetaker.avimark_injector.win32clipboard")
+    mocker.patch("vet_soap_notetaker.avimark_injector.time.sleep")
+    mock_win32clipboard.OpenClipboard.side_effect = [_clipboard_busy(), _clipboard_busy(), None]
+
+    AvimarkInjector().copy_to_clipboard("note")
+
+    assert mock_win32clipboard.OpenClipboard.call_count == 3
+    mock_win32clipboard.SetClipboardText.assert_called_once()
+    # Closed once, for the one open that succeeded -- never for a failed open.
+    mock_win32clipboard.CloseClipboard.assert_called_once_with()
+
+
+def test_copy_to_clipboard_raises_once_every_retry_is_spent(mocker):
+    mod = _injector_module()
+    mock_win32clipboard = mocker.patch("vet_soap_notetaker.avimark_injector.win32clipboard")
+    mocker.patch("vet_soap_notetaker.avimark_injector.time.sleep")
+    mock_win32clipboard.OpenClipboard.side_effect = _clipboard_busy()
+
+    with pytest.raises(mod._CLIPBOARD_ERROR):
+        AvimarkInjector().copy_to_clipboard("note")
+
+    assert mock_win32clipboard.OpenClipboard.call_count == mod._CLIPBOARD_OPEN_ATTEMPTS
+    mock_win32clipboard.CloseClipboard.assert_not_called()

@@ -1,5 +1,7 @@
 import logging
+import time
 
+import pywintypes
 import win32api
 import win32clipboard
 import win32con
@@ -7,6 +9,7 @@ import win32gui
 
 from vet_soap_notetaker import dpi
 from vet_soap_notetaker.avimark_calibration import descriptor_from_capture, match_control
+from vet_soap_notetaker.clipboard import to_crlf
 
 AVIMARK_TITLE_MARKER = "AVImark"
 
@@ -27,6 +30,23 @@ logger = logging.getLogger("vet_soap_notetaker.avimark_injector")
 # only says what was done.
 _CTRL_V_SENT = "Ctrl+V sent to AVImark (single block; can't confirm the box took it)"
 
+# Only one process may hold the Windows clipboard at a time, and OpenClipboard fails
+# straight away rather than waiting -- there's no blocking variant and no OS timeout.
+# Anything that *watches* the clipboard takes the lock on every change (Win+V clipboard
+# history, a clipboard manager, AVImark itself), so a few milliseconds of contention is
+# normal and retrying is the documented way to use it. ~200ms worst case, and the first
+# attempt almost always succeeds.
+# pywintypes is stubbed as an empty module off Windows (tests/conftest.py), hence the
+# getattr fallback, same as the message constants above.
+_CLIPBOARD_ERROR = getattr(pywintypes, "error", OSError)
+_CLIPBOARD_OPEN_ATTEMPTS = 10
+_CLIPBOARD_RETRY_SECONDS = 0.02
+
+# How many times one box's paste is tried before it counts as not having taken the
+# text. Two: enough for a lock that cleared, without making a genuinely stuck
+# clipboard take four times as long to report.
+_BOX_PASTE_ATTEMPTS = 2
+
 
 class AvimarkInjector:
     def __init__(self, title_marker: str = AVIMARK_TITLE_MARKER):
@@ -44,6 +64,9 @@ class AvimarkInjector:
         # {"class", "match", "chars_sent", "chars_after"}, lengths only, never
         # text. None for any other inject, so analytics never report stale boxes.
         self.last_box_report = None
+        # Sections a per-box inject could not fill, in SOAP order -- what the vet is
+        # told is missing. Empty when every box took its text.
+        self.last_missing_sections = []
 
     def is_avimark_foreground(self) -> bool:
         hwnd = win32gui.GetForegroundWindow()
@@ -52,12 +75,54 @@ class AvimarkInjector:
         return self.title_marker.lower() in title.lower()
 
     def copy_to_clipboard(self, text: str):
-        win32clipboard.OpenClipboard()
+        """Put ``text`` on the clipboard with Windows line endings.
+
+        Retries the open while another process holds the clipboard, then re-raises: a
+        caller that can't get the clipboard can't paste, and needs to know rather than
+        carry on writing boxes that will come back empty.
+        """
+        self._open_clipboard()
         try:
             win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardText(text, win32clipboard.CF_UNICODETEXT)
+            win32clipboard.SetClipboardText(to_crlf(text), win32clipboard.CF_UNICODETEXT)
         finally:
             win32clipboard.CloseClipboard()
+
+    def _copy_for_manual_paste(self, text: str) -> bool:
+        """Leave ``text`` on the clipboard, answering False if it can't be had.
+
+        Every fallback starts by copying the note for a manual paste -- so when the
+        clipboard is what failed, the fallback lands straight back on it. Refusing
+        cleanly lets the caller show the safety flyout, which puts the note on screen.
+        """
+        try:
+            self.copy_to_clipboard(text)
+        except _CLIPBOARD_ERROR:
+            logger.warning("could not leave the note on the clipboard: another program holds it")
+            self.last_result = "refused_clipboard"
+            return False
+        return True
+
+    def _open_clipboard(self):
+        """Take the clipboard lock, retrying briefly while someone else holds it.
+
+        Only the open is retried. Once we hold the lock nothing else can take it, so
+        retrying the write would risk setting it twice -- and CloseClipboard stays in
+        the caller's ``finally``, which is only reached after an open that worked
+        (closing a clipboard we don't own is its own error).
+        """
+        for attempt in range(_CLIPBOARD_OPEN_ATTEMPTS):
+            try:
+                win32clipboard.OpenClipboard()
+                return
+            except _CLIPBOARD_ERROR:
+                if attempt == _CLIPBOARD_OPEN_ATTEMPTS - 1:
+                    logger.warning(
+                        "clipboard still held by another program after %d attempts",
+                        _CLIPBOARD_OPEN_ATTEMPTS,
+                    )
+                    raise
+                time.sleep(_CLIPBOARD_RETRY_SECONDS)
 
     def inject(self, text: str) -> bool:
         self.last_box_report = None
@@ -65,7 +130,8 @@ class AvimarkInjector:
             logger.warning("injection skipped: AVImark is not the foreground window")
             self.last_result = "refused_not_foreground"
             return False
-        self.copy_to_clipboard(text)
+        if not self._copy_for_manual_paste(text):
+            return False
         self._send_ctrl_v()
         logger.info(_CTRL_V_SENT)
         self.last_result = "single_block"
@@ -175,8 +241,8 @@ class AvimarkInjector:
                     "manual paste",
                     len(matches),
                 )
-                self.copy_to_clipboard(fallback_text)
-                self.last_result = "refused_ambiguous"
+                if self._copy_for_manual_paste(fallback_text):
+                    self.last_result = "refused_ambiguous"
                 return None
             hwnd = matches[0]
         return hwnd
@@ -232,7 +298,8 @@ class AvimarkInjector:
         hwnd = self._resolve_and_focus_target(text)
         if hwnd is None:
             return False
-        self.copy_to_clipboard(text)
+        if not self._copy_for_manual_paste(text):
+            return False
         self._send_ctrl_v()
         logger.info(_CTRL_V_SENT)
         self.last_result = "single_block"
@@ -358,6 +425,11 @@ class AvimarkInjector:
         rather than scatter a half-placed note or let one box overwrite another.
         """
         self.last_box_report = None
+        # last_result survives between injects, and the callers read it to tell a
+        # partial paste (don't fall back) from any other failure (do). Clear it here
+        # so last inject's partial can't suppress this one's fallback.
+        self.last_result = None
+        self.last_missing_sections = []
         resolved = []
         seen = {}
         for section, text in section_fields:
@@ -390,10 +462,16 @@ class AvimarkInjector:
             resolved.append((section, match, text))
 
         report = {}
+        missing = []
         for section, match, text in resolved:
-            self._set_control_text(match.hwnd, text)
+            # The control stores CRLF, so a multi-line section comes back one character
+            # longer per break -- comparing against len(text) would read every
+            # multi-line box as short.
+            expected = len(to_crlf(text))
+            chars_after = self._paste_into_box(section, match, text, expected)
+            if chars_after != expected:
+                missing.append(section)
             # Lengths only (never the text): shows whether each box took the paste.
-            chars_after = self._text_length(match.hwnd)
             logger.info(
                 "calibrated paste: %d chars into %r box (control %s, %s match, class %r), "
                 "box now holds %s chars",
@@ -411,10 +489,68 @@ class AvimarkInjector:
                 "chars_after": chars_after,
             }
         self.last_box_report = report
+        self.last_missing_sections = missing
+
+        if missing and len(missing) < len(resolved):
+            # Some boxes hold their section and some don't. The caller must *not* fall
+            # back to the single-block paste: that would put the whole note into one
+            # box on top of the ones that landed, which is a worse mess to unpick than
+            # a missing section. A re-inject is idempotent (select-all then paste), so
+            # clicking Inject again is the recovery.
+            logger.warning(
+                "calibrated paste incomplete: %s did not take the text; "
+                "not falling back (the other boxes hold their sections)",
+                ", ".join(missing),
+            )
+            self.last_result = "partial_per_box"
+            return False
+        if missing:
+            logger.warning("calibrated paste failed: no box took its text")
+            return False
+
         if clipboard_text is not None:
-            self.copy_to_clipboard(clipboard_text)
+            try:
+                self.copy_to_clipboard(clipboard_text)
+            except _CLIPBOARD_ERROR:
+                # The boxes are filled, which is what matters; the vet just doesn't get
+                # the note back on their clipboard.
+                logger.warning("could not restore the note to the clipboard")
         logger.info("SOAP note injected into AVImark across %d calibrated boxes", len(resolved))
         return True
+
+    def _paste_into_box(self, section, match, text, expected) -> int:
+        """Paste one section into its box, once more if the box didn't take it.
+
+        Returns the box's length afterwards. ``WM_PASTE`` makes the *control* read the
+        clipboard, so it has its own ``OpenClipboard`` call that we don't own and it
+        reports nothing back -- a paste can fail silently even when our write
+        succeeded. The box's own length is the only signal that it did.
+        """
+        chars_after = -1
+        for attempt in range(_BOX_PASTE_ATTEMPTS):
+            try:
+                self._set_control_text(match.hwnd, text)
+            except _CLIPBOARD_ERROR:
+                logger.warning(
+                    "clipboard held by another program while filling the %r box "
+                    "(attempt %d of %d)",
+                    section,
+                    attempt + 1,
+                    _BOX_PASTE_ATTEMPTS,
+                )
+                continue
+            chars_after = self._text_length(match.hwnd)
+            if chars_after == expected:
+                return chars_after
+            logger.warning(
+                "the %r box took %s of %d characters (attempt %d of %d)",
+                section,
+                chars_after,
+                expected,
+                attempt + 1,
+                _BOX_PASTE_ATTEMPTS,
+            )
+        return chars_after
 
     def inject_calibrated(self, section_fields, calibration, fallback_text: str) -> bool:
         """Calibrated counterpart of ``inject``, for the hotkey's automatic paste.
@@ -434,8 +570,11 @@ class AvimarkInjector:
         if self._paste_calibrated(parent_hwnd, section_fields, calibration):
             self.last_result = "per_box"
             return True
+        if self.last_result == "partial_per_box":
+            return False
         logger.info("calibrated paste unavailable; falling back to single-block paste")
-        self.copy_to_clipboard(fallback_text)
+        if not self._copy_for_manual_paste(fallback_text):
+            return False
         self._send_ctrl_v()
         logger.info(_CTRL_V_SENT)
         self.last_result = "single_block_fallback"
@@ -466,16 +605,19 @@ class AvimarkInjector:
         ):
             self.last_result = "per_box"
             return True
+        if self.last_result == "partial_per_box":
+            return False
         logger.info("calibrated paste unavailable; falling back to single-block paste")
         if not self.is_avimark_foreground():
             logger.warning(
                 "injection skipped: could not bring AVImark to the foreground for "
                 "single-block fallback; note copied to clipboard for manual paste"
             )
-            self.copy_to_clipboard(fallback_text)
-            self.last_result = "refused_not_foreground"
+            if self._copy_for_manual_paste(fallback_text):
+                self.last_result = "refused_not_foreground"
             return False
-        self.copy_to_clipboard(fallback_text)
+        if not self._copy_for_manual_paste(fallback_text):
+            return False
         self._send_ctrl_v()
         logger.info(_CTRL_V_SENT)
         self.last_result = "single_block_fallback"

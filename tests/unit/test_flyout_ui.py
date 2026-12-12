@@ -270,3 +270,62 @@ def test_an_unnamed_note_has_no_patient_header(tk_root):
 
     assert flyout.title() == ui_strings.FLYOUT_WINDOW_TITLE
     assert flyout.patient_label is None
+
+
+def test_copy_and_inject_shows_a_busy_button_until_the_inject_returns(tk_root):
+    # An inject is a short blocking call with no feedback, so the vet clicks again --
+    # and a second click mid-paste contends for the clipboard the paste is using.
+    seen = {}
+
+    def inject(text):
+        seen["inject_text"] = flyout.copy_and_inject_button.cget("text")
+        seen["inject_state"] = str(flyout.copy_and_inject_button.cget("state"))
+        seen["copy_state"] = str(flyout.copy_to_clipboard_button.cget("state"))
+
+    flyout = FlyoutWindow(
+        master=tk_root,
+        soap_text="SUBJECTIVE: text",
+        on_copy_and_inject=inject,
+        on_copy_to_clipboard=lambda text: None,
+    )
+
+    flyout.copy_and_inject_button.invoke()
+
+    assert seen == {
+        "inject_text": ui_strings.BUTTON_INJECTING,
+        "inject_state": "disabled",
+        "copy_state": "disabled",
+    }
+    assert flyout.copy_and_inject_button.cget("text") == ui_strings.BUTTON_COPY_AND_INJECT
+    assert str(flyout.copy_and_inject_button.cget("state")) == "normal"
+
+
+def test_an_inject_that_raises_still_restores_the_flyout_buttons(tk_root):
+    def inject(text):
+        raise RuntimeError("inject blew up")
+
+    flyout = FlyoutWindow(
+        master=tk_root,
+        soap_text="SUBJECTIVE: text",
+        on_copy_and_inject=inject,
+        on_copy_to_clipboard=lambda text: None,
+    )
+
+    with pytest.raises(RuntimeError):
+        flyout._on_copy_and_inject()
+
+    assert flyout.copy_and_inject_button.cget("text") == ui_strings.BUTTON_COPY_AND_INJECT
+    assert str(flyout.copy_and_inject_button.cget("state")) == "normal"
+
+
+def test_an_inject_that_closes_the_flyout_does_not_raise(tk_root):
+    # What really happens: build_app's callback injects and then destroys the flyout,
+    # so the buttons are gone by the time the busy state is restored.
+    flyout = FlyoutWindow(
+        master=tk_root,
+        soap_text="SUBJECTIVE: text",
+        on_copy_and_inject=lambda text: flyout.destroy(),
+        on_copy_to_clipboard=lambda text: None,
+    )
+
+    flyout._on_copy_and_inject()

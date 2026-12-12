@@ -1,6 +1,6 @@
 import tkinter as tk
 
-from vet_soap_notetaker import ui_strings
+from vet_soap_notetaker import ui_busy, ui_strings
 from vet_soap_notetaker.window_icon import apply_window_icon
 
 DEFAULT_WIDTH = 360
@@ -115,7 +115,17 @@ class FlyoutWindow(tk.Toplevel):
         return self.text_widget.get("1.0", "end-1c")
 
     def _on_copy_and_inject(self):
-        self._copy_and_inject(self._current_text())
+        # The inject blocks the Tk loop for a moment (it cycles the clipboard through
+        # the calibrated boxes), so say so and refuse clicks until it's done -- a
+        # second click mid-paste fights the paste for the clipboard. Copy is disabled
+        # too: it writes the clipboard as well.
+        with ui_busy.busy(
+            self,
+            [self.copy_and_inject_button, self.copy_to_clipboard_button, self.open_history_button],
+            active=self.copy_and_inject_button,
+            label=ui_strings.BUTTON_INJECTING,
+        ):
+            self._copy_and_inject(self._current_text())
 
     def _on_copy_to_clipboard(self):
         self._copy_to_clipboard(self._current_text())

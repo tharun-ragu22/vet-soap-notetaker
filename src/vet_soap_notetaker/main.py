@@ -6,9 +6,8 @@ import tkinter as tk
 from dataclasses import asdict, replace
 from pathlib import Path
 
-import pyperclip
 
-from vet_soap_notetaker import autostart, dpi, log_forwarding
+from vet_soap_notetaker import autostart, clipboard, dpi, log_forwarding
 from vet_soap_notetaker.activation import ACTIVATION_FILE_NAME, ActivationWatcher
 from vet_soap_notetaker.analytics import DesktopAnalytics, NullAnalytics, injection_properties
 from vet_soap_notetaker.api_client import ApiClient, SoapNote
@@ -73,9 +72,36 @@ def _load_calibration(config):
     return BoxCalibration.from_dict(config.avimark_calibration)
 
 
+def _inject_notice(injector, partial):
+    """What to tell the vet about an inject that didn't land, if anything.
+
+    Only the two clipboard outcomes get an explanation: every other refusal (no
+    AVImark window, several charts open, not foreground) already shows the note in
+    the safety flyout, which is self-explanatory.
+    """
+    if partial:
+        missing = getattr(injector, "last_missing_sections", None) or []
+        return (
+            ui_strings.INJECT_PARTIAL.format(
+                sections=_and_list([section.capitalize() for section in missing]),
+                button=ui_strings.BUTTON_COPY_AND_INJECT,
+            ),
+            "inject_partial",
+        )
+    if getattr(injector, "last_result", None) == "refused_clipboard":
+        return ui_strings.INJECT_CLIPBOARD_BUSY, "inject_clipboard_busy"
+    return None
+
+
+def _and_list(names):
+    if len(names) <= 1:
+        return "".join(names)
+    return "%s and %s" % (", ".join(names[:-1]), names[-1])
+
+
 def inject_note(
     injector, calibration, note, on_fallback=None, analytics=None, source=None,
-    exam_id=None, request_id=None,
+    exam_id=None, request_id=None, on_message=None,
 ):
     """Inject a note into AVImark: per-box when calibrated, else single-block.
 
@@ -99,7 +125,15 @@ def inject_note(
         )
     else:
         injected = injector.focus_and_inject(soap_text)
-    if not injected and on_fallback is not None:
+    partial = getattr(injector, "last_result", None) == "partial_per_box"
+    if not injected and on_message is not None:
+        notice = _inject_notice(injector, partial)
+        if notice is not None:
+            on_message(*notice)
+    if not injected and not partial and on_fallback is not None:
+        # A partial inject gets no safety flyout: its paste is the whole note in one
+        # block, which on top of the boxes that already landed is a worse mess to
+        # unpick than a missing section. The message says to click Inject again.
         on_fallback(soap_text)
     (analytics or NullAnalytics()).capture(
         "injection_completed",
@@ -108,7 +142,7 @@ def inject_note(
             injector.last_result,
             injected,
             calibrated=calibration is not None,
-            fallback_flyout_shown=not injected and on_fallback is not None,
+            fallback_flyout_shown=not injected and not partial and on_fallback is not None,
             exam_id=exam_id,
             request_id=request_id,
             box_report=injector.last_box_report,
@@ -231,6 +265,7 @@ def show_flyout(
     analytics=None,
     patient_name=None,
     get_calibration=None,
+    on_message=None,
 ):
     # Seed the target with the chart in front right now (before the flyout takes
     # focus); follow_active_avimark then keeps it current as the vet navigates.
@@ -249,7 +284,14 @@ def show_flyout(
         if note is not None:
             # Placed like History's inject: per box when calibrated, else one block
             # (the parsed note formats back to exactly ``text``).
-            inject_note(injector, get_calibration(), note, analytics=analytics, source="flyout")
+            inject_note(
+                injector,
+                get_calibration(),
+                note,
+                analytics=analytics,
+                source="flyout",
+                on_message=on_message,
+            )
         else:
             # The vet edited the section headers away, so the text can't be split
             # into boxes: paste it as one block.
@@ -261,7 +303,7 @@ def show_flyout(
         flyout.destroy()
 
     def on_copy_to_clipboard(text):
-        pyperclip.copy(text)
+        clipboard.copy(text)
         analytics.capture("flyout_action", {"action": "copy"})
         flyout.destroy()
 
@@ -305,7 +347,7 @@ def show_history(
         master=tk_root,
         load_appointments=history_store.list_appointments,
         on_copy_and_inject=on_inject,
-        on_copy_to_clipboard=on_copy or (lambda soap_text: pyperclip.copy(soap_text)),
+        on_copy_to_clipboard=on_copy or (lambda soap_text: clipboard.copy(soap_text)),
         on_save=lambda appointment_id, transcript, exams: history_store.save_appointment(
             appointment_id, transcript=transcript, exams=exams
         ),
@@ -369,7 +411,7 @@ def build_app(config=None, tk_root=None, analytics=None):
         return api_client.regenerate_appointment(transcript, appointment_id=appointment_id)
 
     def copy_from_history(soap_text):
-        pyperclip.copy(soap_text)
+        clipboard.copy(soap_text)
         analytics.capture("note_copied", {"source": "history"})
 
     # The open History window, if any: opening it again (tray click, desktop
@@ -452,6 +494,7 @@ def build_app(config=None, tk_root=None, analytics=None):
                     reason="inject_refused",
                     patient_name=getattr(note, "patient_name", None),
                 ),
+                on_message=show_message,
                 analytics=analytics,
                 source="history",
                 exam_id=getattr(note, "id", None),
@@ -474,6 +517,7 @@ def build_app(config=None, tk_root=None, analytics=None):
             analytics=analytics,
             patient_name=patient_name,
             get_calibration=lambda: current_calibration["value"],
+            on_message=show_message,
         )
 
     def show_message(text, reason):
@@ -542,6 +586,7 @@ def build_app(config=None, tk_root=None, analytics=None):
             on_fallback=lambda text: show_note_flyout(
                 text, reason="inject_refused", patient_name=note.patient_name
             ),
+            on_message=show_message,
             analytics=analytics,
             source="remote",
             exam_id=request.get("exam_id"),

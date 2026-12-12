@@ -927,3 +927,46 @@ def test_auto_refresh_reads_the_backend_off_the_tk_main_thread(tk_root, monkeypa
     captured[0]._target()
     window.update()
     assert window.listbox.size() == 2
+
+
+def test_inject_shows_a_busy_button_and_disables_the_others(tk_root):
+    # Same reason as the flyout: the inject blocks for a moment, and a second click
+    # (or a Copy) mid-paste fights it for the clipboard.
+    seen = {}
+    appointment = make_appointment(names=("Bella",))
+
+    def inject(exam):
+        tab = window.tabs[0]
+        seen["inject_text"] = tab.inject_button.cget("text")
+        seen["inject_state"] = str(tab.inject_button.cget("state"))
+        seen["copy_state"] = str(tab.copy_button.cget("state"))
+        seen["save_state"] = str(window.save_button.cget("state"))
+
+    window = make_window(tk_root, [appointment], on_copy_and_inject=inject)
+    window.tabs[0].inject_button.invoke()
+
+    assert seen == {
+        "inject_text": ui_strings.BUTTON_INJECTING,
+        "inject_state": "disabled",
+        "copy_state": "disabled",
+        "save_state": "disabled",
+    }
+    assert window.tabs[0].inject_button.cget("text") == ui_strings.BUTTON_COPY_AND_INJECT
+    assert str(window.tabs[0].inject_button.cget("state")) == "normal"
+
+
+def test_an_inject_that_raises_still_restores_the_history_buttons(tk_root):
+    appointment = make_appointment(names=("Bella",))
+
+    def inject(exam):
+        raise RuntimeError("inject blew up")
+
+    window = make_window(tk_root, [appointment], on_copy_and_inject=inject)
+
+    # Called directly, not through invoke(): Tk's callback handler swallows the
+    # exception, and the point here is that the restore runs even when one escapes.
+    with pytest.raises(RuntimeError):
+        window._on_inject(window.tabs[0])
+
+    assert str(window.tabs[0].inject_button.cget("state")) == "normal"
+    assert window.tabs[0].inject_button.cget("text") == ui_strings.BUTTON_COPY_AND_INJECT
