@@ -155,7 +155,9 @@ def test_prompt_keeps_interpretations_out_of_objective():
 
 def test_prompt_abbreviates_findings_rather_than_deleting_them():
     # Lost "obvious deformity of the right hind leg", "breathing rapid and shallow", the
-    # whole c/s/v/d report, and "up two pounds from last year".
+    # whole report of which GI signs were denied, and "up two pounds from last year".
+    # (The illustrations in the prompt are deliberately all positive findings now -- see
+    # test_prompt_forbids_a_denial_the_transcript_never_made for why.)
     prompt = SOAP_SYSTEM_PROMPT.lower()
     assert "shorten it, never drop it" in prompt
     assert "not a vitals reading" in prompt
@@ -185,3 +187,31 @@ def test_the_judge_rubric_agrees_with_the_prompt_on_treatment_given_today():
 
     assert "already given today" in SOAP_SYSTEM_PROMPT.lower()
     assert "already given today" in JUDGE_RUBRIC.lower()
+
+
+def test_prompt_forbids_a_denial_the_transcript_never_made():
+    # "No c/s/v/d." came back in Subjective for the acute_gi_illness patient -- the one
+    # brought in vomiting five or six times with diarrhea this morning, in a note whose
+    # Assessment says gastroenteritis. The prompt had plenty about not inventing positives
+    # and nothing about inventing a negative, and a denial is a claim about the patient
+    # exactly as strong as a finding.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "never write a negative finding the transcript does not state" in prompt
+
+
+def test_prompt_only_abbreviates_the_signs_actually_denied():
+    # c/s/v/d denies four signs at once, so it belongs with BAR/QAR/ADR/WNL/NSF in the
+    # status-claim guard: write it only when the transcript states that status, and when
+    # only some of the four were asked about, only those.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "wnl, nsf and c/s/v/d are claims" in prompt
+    assert "only the signs the veterinarian actually denied" in prompt
+
+
+def test_the_judge_rubric_counts_an_invented_denial_as_fabrication():
+    # The rubric's point (1) said "no invented vitals, diagnoses, medications, or owner
+    # statements" and the judge wasn't reading a fabricated denial as one of those. Prompt
+    # and rubric have to agree or the judge scores the defect as correct brevity.
+    from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
+
+    assert "denial" in JUDGE_RUBRIC.lower()
