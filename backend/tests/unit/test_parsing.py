@@ -90,6 +90,11 @@ def test_raises_on_invalid_json():
 
 
 def test_raises_when_patients_is_empty():
+    # Deliberate, and not the bug it looks like: a reply with no patients is refused here so
+    # the backend takes the 202 path (transcript kept, note-gen retried, History's Regenerate
+    # offered) rather than silently filing an appointment with no note in it. Stopping the
+    # model from answering this way is the prompt's job -- see its "Which animals get a note"
+    # floor and test_prompt_requires_a_note_even_when_no_animal_is_mentioned.
     with pytest.raises(NoteParsingError, match="no patients"):
         parse_soap_notes(json.dumps({"patients": []}))
 

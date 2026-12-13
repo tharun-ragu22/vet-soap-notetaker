@@ -29,6 +29,7 @@ import textwrap
 from vet_soap_notetaker_backend.config import BackendConfig
 from vet_soap_notetaker_backend.llm.evals.note_generation.cases import CASES
 from vet_soap_notetaker_backend.llm.note_generation import get_note_generator
+from vet_soap_notetaker_backend.llm.note_generation.parsing import NoteParsingError
 from vet_soap_notetaker_backend.schemas import SoapNote
 
 SOAP_FIELDS = ("subjective", "objective", "assessment", "plan")
@@ -79,6 +80,24 @@ def leaked_terms(notes: list[SoapNote], transcript: str) -> list[str]:
     return [term for term in EXEMPLAR_TERMS if term in written and term not in said]
 
 
+def show_generated(label: str, generator, prompt: str, transcript: str) -> None:
+    """One side of the comparison, or why it has nothing to show.
+
+    A reply the parser refuses is a real and interesting outcome here -- a prompt that makes
+    the model answer {"patients": []} is exactly the kind of thing this script is used to
+    diagnose -- so it must not take the other side of the comparison down with it.
+    """
+    try:
+        notes = generate_with(generator, prompt, transcript)
+    except NoteParsingError as exc:
+        print(f"\n=== {label} " + "=" * max(0, 60 - len(label)))
+        # The message only. raw_text is the reply itself and is the eval runner's to read,
+        # nobody else's -- see NoteParsingError.
+        print(f"\n  !! NO NOTES: {type(exc).__name__}: {exc}")
+        return
+    show(label, notes, transcript)
+
+
 def show(label: str, notes: list[SoapNote], transcript: str) -> None:
     total = 0
     print(f"\n=== {label} " + "=" * max(0, 60 - len(label)))
@@ -120,11 +139,11 @@ def main() -> None:
         print(f"# {name}  ({config.note_provider})")
         print("#" * 78)
         if args.only != "new":
-            show(f"BEFORE ({args.ref})", generate_with(generator, old_prompt, transcript), transcript)
+            show_generated(f"BEFORE ({args.ref})", generator, old_prompt, transcript)
         if args.only != "old":
             from vet_soap_notetaker_backend.llm.prompts import SOAP_SYSTEM_PROMPT
 
-            show("AFTER (working tree)", generate_with(generator, SOAP_SYSTEM_PROMPT, transcript), transcript)
+            show_generated("AFTER (working tree)", generator, SOAP_SYSTEM_PROMPT, transcript)
 
 
 if __name__ == "__main__":

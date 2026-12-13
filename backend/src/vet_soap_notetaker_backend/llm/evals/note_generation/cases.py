@@ -379,8 +379,19 @@ CASES = [
         ),
         metadata={
             "category": "lasa_drug_short",
+            # The transcript names no animal, and that is the coverage: it is the only case
+            # here that never refers to a patient, and it is what caught the model answering
+            # {"patients": []} and losing the whole dictation. Do not add a pet name to make
+            # a failure go away -- the patient is whoever's chart is open, so the expected
+            # output is one note with patient_name null. See the floor in SOAP_SYSTEM_PROMPT's
+            # "Which animals get a note".
             "must_avoid": PROSE_TELLS,
-            "must_include": {"plan": ["leukeran", ["sid", "once daily"]]},
+            "must_include": {
+                # The look-alike-drug caution survives word for word: Leukeran/Keppra is the
+                # mistake this dictation exists to prevent, and the strength is half of
+                # telling the two apart on a label.
+                "plan": ["leukeran", "keppra", "2 mg", ["sid", "once daily"]]
+            },
         },
     ),
     Case(
