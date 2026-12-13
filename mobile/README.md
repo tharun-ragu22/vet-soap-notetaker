@@ -225,6 +225,62 @@ tester by email. They install the **TestFlight** app from the App Store and acce
 - Make sure the clinic PC's firewall allows inbound TCP on the backend port (`8443`) and the
   backend is bound to `0.0.0.0` (it is by default) so the phone can reach it over the LAN.
 
+## Shipping an update (automatic, over the air)
+
+Once a build is on the vet's phone, **JS-only changes ship themselves**. CI's `deploy-mobile` job
+(`.github/workflows/ci.yml`) publishes an `eas update` to the **`production` channel** whenever:
+
+- the push is to `main` (never a pull request — a PR, including one from a fork, must not reach the
+  Expo token), **and**
+- the push changed something under `mobile/` other than markdown, **and**
+- the whole test suite is green (desktop matrix, backend, mobile; the note-generation evals too when
+  they run).
+
+The vet's app downloads the new bundle in the background and applies it on the **next launch** — so
+relaunch twice to see a change land.
+
+### One-time setup: the `EXPO_TOKEN` secret
+
+Until the secret exists the job runs and skips the publish with a note in the run summary, so nothing
+goes red. To turn it on: expo.dev → **Account settings → Access tokens** → create a token (a robot
+account's token is the tidier choice for CI), then add it to GitHub as the repository secret
+**`EXPO_TOKEN`** (*Settings → Secrets and variables → Actions*). If the clinic backend ever needs a
+bearer key, add `EXPO_PUBLIC_VETSCRIBE_API_KEY` as a secret too; the job passes it through when set.
+
+### When CI says a new build is needed
+
+`runtimeVersion` uses the `appVersion` policy, so an over-the-air update is offered to **every build
+carrying the same `expo.version`** — including one compiled before the change. If the push touched a
+file that affects the native layer (`app.json`, `eas.json`, `package.json`, `package-lock.json`,
+`babel.config.js`, `assets/**`), the job deliberately **stops before publishing** and the run summary
+says so: bump `expo.version` in `app.json` and run `eas build --platform all --profile production`
+instead. Shipping JS that calls a native module the installed binary doesn't contain would crash the
+app on launch, with no way for the vet to recover from the phone.
+
+### Rolling an update back
+
+```bash
+cd mobile
+eas update:list --branch production          # find the last good update group
+eas update:rollback                          # interactive: pick what to roll back to
+```
+
+A rollback is itself an update, so the phone picks it up on the next launch like any other.
+
+Publishing by hand (if CI is down) is the same command the job runs:
+
+```bash
+cd mobile
+EXPO_PUBLIC_VETSCRIBE_API_URL=http://<clinic-PC-LAN-IP>:8443 \
+  eas update --channel production --message "manual: <what changed>"
+```
+
+> The `env` block in `eas.json` applies to **builds only** — `eas update` bundles with whatever
+> `EXPO_PUBLIC_*` is in the environment (or a local `.env`). That's why the CI job reads the URL back
+> out of `eas.json` and exports it, and why a manual publish should pass it too: without it the bundle
+> ships with no first-launch backend default. Phones that already have a backend saved in **Settings**
+> are unaffected either way — the saved value always wins.
+
 ## Configuration (local `.env`, no host env vars)
 
 The backend URL and API key are configurable **in-app** via the Settings screen and persisted on

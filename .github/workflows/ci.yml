@@ -20,6 +20,8 @@ jobs:
     outputs:
       note_evals: ${{ steps.filter.outputs.note_evals }}
       transcription_evals: ${{ steps.filter.outputs.transcription_evals }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      mobile_native: ${{ steps.filter.outputs.mobile_native }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -44,6 +46,31 @@ jobs:
               - 'backend/src/vet_soap_notetaker_backend/llm/transcription/**/*.py'
               - 'backend/src/vet_soap_notetaker_backend/llm/evals/*.py'
               - 'backend/src/vet_soap_notetaker_backend/llm/evals/transcription/**/*.py'
+            # The mobile OTA deploy (deploy-mobile) runs if and only if this push
+            # actually changed the phone app. mobile/**/*.md is excluded because a
+            # README edit changes nothing in the bundle (the workflow-level
+            # paths-ignore already drops a push that is *only* markdown; this also
+            # covers a push that mixes mobile docs with backend code).
+            mobile:
+              - 'mobile/**'
+              - '!mobile/**/*.md'
+            # Files that can change the *native* layer, which an over-the-air update
+            # cannot deliver: app.json (plugins, permissions, version, native config),
+            # eas.json (build profiles), the dependency manifests (a new native module),
+            # babel/metro config, and the bundled assets that are compiled into the
+            # binary (app icons, adaptive icon layers). runtimeVersion uses the
+            # appVersion policy, so an OTA is served to every build with the same
+            # expo.version -- including one built before this change -- and JS calling
+            # a native module that binary doesn't contain crashes on launch. When any
+            # of these change, deploy-mobile stops short of publishing and says to
+            # bump expo.version and run `eas build` instead.
+            mobile_native:
+              - 'mobile/app.json'
+              - 'mobile/eas.json'
+              - 'mobile/package.json'
+              - 'mobile/package-lock.json'
+              - 'mobile/babel.config.js'
+              - 'mobile/assets/**'
 
   test:
     strategy:
@@ -157,6 +184,144 @@ jobs:
       - name: Run tests
         working-directory: mobile
         run: npm test
+
+  # CD: publish the phone app's JS bundle over the air once CI is green on main.
+  # There is no `eas build` here on purpose -- a store/pilot binary needs Apple
+  # credentials and burns EAS build credits, and the vet's installed app picks a
+  # JS-only change up on its next launch via expo-updates.
+  deploy-mobile:
+    needs: [changes, test, test-backend, test-mobile, backend-evals]
+    # always() because backend-evals is skipped on most pushes and a skipped
+    # dependency fails the implicit success() gate (same spelling as
+    # build-windows-exe). Everything else is spelled out: push to main only, so a
+    # pull request -- including one from a fork -- can never reach EXPO_TOKEN, and
+    # only when this push actually touched the phone app.
+    if: >-
+      always()
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.changes.outputs.mobile == 'true'
+      && needs.test.result == 'success'
+      && needs.test-backend.result == 'success'
+      && needs.test-mobile.result == 'success'
+      && (needs.backend-evals.result == 'success' || needs.backend-evals.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Two merges in quick succession queue up instead of cancelling each other:
+    # killing a publish halfway could leave a partial update group on the channel.
+    concurrency:
+      group: deploy-mobile
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      # One gate for both reasons an OTA must not go out. Neither is a build
+      # failure -- a dependency bump is a legitimate push -- so this leaves the job
+      # green and puts the reason in the run summary plus a warning annotation,
+      # rather than reddening main.
+      - name: Decide whether an OTA update can ship
+        id: gate
+        env:
+          NATIVE_CHANGED: ${{ needs.changes.outputs.mobile_native }}
+          # Read into an env var so a missing secret is testable without ever
+          # echoing the value.
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ "$NATIVE_CHANGED" = "true" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Mobile OTA skipped::Native-affecting change - a new build is needed"
+            {
+              echo "### Mobile OTA skipped: this change needs a new native build"
+              echo
+              echo "A file that affects the native layer changed (app.json, eas.json, a"
+              echo "dependency manifest, babel config or a bundled asset). \`runtimeVersion\`"
+              echo "uses the \`appVersion\` policy, so an update would be served to builds"
+              echo "compiled before this change and could crash them on launch."
+              echo
+              echo "To ship it: bump \`expo.version\` in \`mobile/app.json\`, then"
+              echo "\`cd mobile && eas build --platform all --profile production\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Mobile OTA skipped::EXPO_TOKEN secret is not set"
+            {
+              echo "### Mobile OTA skipped: no \`EXPO_TOKEN\`"
+              echo
+              echo "Add an Expo access token as the \`EXPO_TOKEN\` repository secret"
+              echo "(expo.dev -> Account settings -> Access tokens) and the next mobile"
+              echo "push deploys automatically. See \`mobile/README.md\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      # `eas update` runs Metro right here, so the job needs the full mobile
+      # toolchain -- same Node + npm ci as test-mobile.
+      - name: Set up Node
+        if: steps.gate.outputs.publish == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        if: steps.gate.outputs.publish == 'true'
+        working-directory: mobile
+        run: npm ci
+
+      - name: Set up EAS
+        if: steps.gate.outputs.publish == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          # Pinned to a major, like PyInstaller in pyproject.toml: the CLI that
+          # publishes to the vets' phones shouldn't float to whatever `latest` is.
+          eas-version: ^28.3.1
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      # eas.json's `build.*.env` applies to *builds* only -- an update bundled here
+      # would ship with no EXPO_PUBLIC_* at all, so a phone installing the app fresh
+      # would see "No backend set" instead of the clinic default. Read it back out of
+      # eas.json so the build profile stays the single source of truth. (Devices that
+      # already have a backend saved in Settings are unaffected either way: the saved
+      # value wins over the baked default.)
+      - name: Resolve the bundle's backend default
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          url="$(jq -re '.build.production.env.EXPO_PUBLIC_VETSCRIBE_API_URL' mobile/eas.json)"
+          echo "EXPO_PUBLIC_VETSCRIBE_API_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Publish the update to the production channel
+        if: steps.gate.outputs.publish == 'true'
+        working-directory: mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # Optional: only set when the clinic backend requires a bearer key.
+          EXPO_PUBLIC_VETSCRIBE_API_KEY: ${{ secrets.EXPO_PUBLIC_VETSCRIBE_API_KEY }}
+          # Through the environment, never interpolated into the shell -- a commit
+          # subject is arbitrary text.
+          COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          # --channel, not --auto: --auto publishes to a *branch* named after the git
+          # branch ("main"), which no channel points at, so no installed build would
+          # ever be offered the update. The production channel is what the pilot
+          # builds in eas.json are on.
+          eas update \
+            --channel production \
+            --message "${GITHUB_SHA:0:7} $(printf '%s' "$COMMIT_SUBJECT" | head -1 | cut -c1-200)" \
+            --non-interactive \
+            --json > update.json
+          {
+            echo "### Mobile OTA published to \`production\`"
+            echo
+            echo '```'
+            jq -r '.[] | "\(.platform): group \(.group) runtime \(.runtimeVersion)"' update.json \
+              || cat update.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   backend-evals:
     # Prerequisite tests must pass first (test-backend), and the note-generation
