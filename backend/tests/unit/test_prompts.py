@@ -215,3 +215,24 @@ def test_the_judge_rubric_counts_an_invented_denial_as_fabrication():
     from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
 
     assert "denial" in JUDGE_RUBRIC.lower()
+
+
+def test_prompt_requires_a_note_even_when_no_animal_is_mentioned():
+    # lasa_drug_leukeran_short is a dispensing instruction and nothing else -- no name, no
+    # species, no pronoun, no exam -- and the model answered {"patients": []}, which the
+    # parser refuses ("model response has no patients"), losing the whole dictation. Every
+    # rule in "Which animals get a note" was about which animals qualify, and the one escape
+    # hatch is written for the second animal, so there was no floor. The patient is whoever's
+    # chart is open: a missing name is not a missing patient.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "always at least one entry" in prompt
+    assert "never an empty list" in prompt
+
+
+def test_the_judge_rubric_accepts_a_note_with_no_patient_name():
+    # The rubric's patient_name sentence only covered a name being present, and it tells the
+    # judge an absent note can be correct -- so a correct nameless note (null name, three
+    # sections reading "Not discussed") was open to being scored as a defect.
+    from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
+
+    assert "never stated one" in JUDGE_RUBRIC.lower()

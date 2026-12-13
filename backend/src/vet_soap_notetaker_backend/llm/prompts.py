@@ -13,6 +13,11 @@ Each of the four fields holds several lines. Write those line breaks as \\n esca
 newline inside a JSON string is invalid JSON and the whole note is lost.
 
 Which animals get a note:
+- Always at least one entry: never an empty list. The recording was made during a visit, so \
+there is always a patient, and the practice software already identifies them. A transcript that \
+never names or refers to an animal -- a dispensing instruction, a few words dictated at the \
+counter -- still gets exactly one entry, with "patient_name" null and "Not discussed" in the \
+fields nothing was said for.
 - One entry per animal that was examined, or given findings, a diagnosis or a plan of its own, \
 in the order they were first discussed.
 - An animal only mentioned in passing gets no entry: a pet at home, one the owner says is fine, \
