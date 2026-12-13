@@ -20,7 +20,7 @@ jobs:
     outputs:
       note_evals: ${{ steps.filter.outputs.note_evals }}
       transcription_evals: ${{ steps.filter.outputs.transcription_evals }}
-      mobile: ${{ steps.filter.outputs.mobile }}
+      mobile: ${{ steps.mobile_filter.outputs.mobile }}
       mobile_native: ${{ steps.filter.outputs.mobile_native }}
     steps:
       - uses: actions/checkout@v7
@@ -46,14 +46,6 @@ jobs:
               - 'backend/src/vet_soap_notetaker_backend/llm/transcription/**/*.py'
               - 'backend/src/vet_soap_notetaker_backend/llm/evals/*.py'
               - 'backend/src/vet_soap_notetaker_backend/llm/evals/transcription/**/*.py'
-            # The mobile OTA deploy (deploy-mobile) runs if and only if this push
-            # actually changed the phone app. mobile/**/*.md is excluded because a
-            # README edit changes nothing in the bundle (the workflow-level
-            # paths-ignore already drops a push that is *only* markdown; this also
-            # covers a push that mixes mobile docs with backend code).
-            mobile:
-              - 'mobile/**'
-              - '!mobile/**/*.md'
             # Files that can change the *native* layer, which an over-the-air update
             # cannot deliver: app.json (plugins, permissions, version, native config),
             # eas.json (build profiles), the dependency manifests (a new native module),
@@ -71,6 +63,24 @@ jobs:
               - 'mobile/package-lock.json'
               - 'mobile/babel.config.js'
               - 'mobile/assets/**'
+
+      # A second step purely because of the one negated pattern below. With the
+      # default predicate-quantifier ('some') a file matches a filter when it
+      # matches ANY pattern, and '!mobile/**/*.md' matches every file that isn't
+      # mobile markdown -- including backend code -- so folding it into the step
+      # above made `mobile` true for pushes that never touched the phone app (it
+      # fired on the merge that added this job). 'every' requires a file to match
+      # all patterns, which is what turns the negation into an exclusion.
+      # ('some-with-excludes' would read better but is v4-only; the other filters
+      # need 'some' to keep their patterns as alternatives, hence the split.)
+      - uses: dorny/paths-filter@v3
+        id: mobile_filter
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            mobile:
+              - 'mobile/**'
+              - '!mobile/**/*.md'
 
   test:
     strategy:
@@ -263,7 +273,9 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 22, not the 20 the test jobs use: eas-cli already warns that Node 20
+          # is deprecated and a coming release will require 22.
+          node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -282,12 +294,17 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
           packager: npm
 
-      # eas.json's `build.*.env` applies to *builds* only -- an update bundled here
-      # would ship with no EXPO_PUBLIC_* at all, so a phone installing the app fresh
-      # would see "No backend set" instead of the clinic default. Read it back out of
-      # eas.json so the build profile stays the single source of truth. (Devices that
-      # already have a backend saved in Settings are unaffected either way: the saved
-      # value wins over the baked default.)
+      # eas.json's `build.*.env` applies to *builds* only, so an update bundled here
+      # would otherwise carry no EXPO_PUBLIC_* at all. Read it back out of eas.json so
+      # the build profile stays the single source of truth.
+      #
+      # Caveat, true as of this commit: the app can't actually see it. src/config/env.ts
+      # reads `env.EXPO_PUBLIC_VETSCRIBE_API_URL` off a `process.env` passed as a value,
+      # and babel-preset-expo only inlines *literal* `process.env.EXPO_PUBLIC_X`
+      # expressions -- so the URL is absent from the bundle in EAS builds too, and the
+      # vet types it into Settings on first launch. Setting it here is what makes the
+      # baked default work the moment env.ts reads it literally; a device with a backend
+      # saved in Settings is unaffected either way (the saved value wins).
       - name: Resolve the bundle's backend default
         if: steps.gate.outputs.publish == 'true'
         run: |
@@ -304,6 +321,10 @@ jobs:
           # Through the environment, never interpolated into the shell -- a commit
           # subject is arbitrary text.
           COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+          # eas update forwards --non-interactive to `expo export`, which doesn't
+          # accept it and asks for CI=1 instead. Harmless, but this silences it and
+          # is what keeps the bundler itself from ever prompting.
+          CI: "1"
         run: |
           # --channel, not --auto: --auto publishes to a *branch* named after the git
           # branch ("main"), which no channel points at, so no installed build would
@@ -318,7 +339,7 @@ jobs:
             echo "### Mobile OTA published to \`production\`"
             echo
             echo '```'
-            jq -r '.[] | "\(.platform): group \(.group) runtime \(.runtimeVersion)"' update.json \
+            jq -er '.[] | "\(.platform): group \(.group) runtime \(.runtimeVersion)"' update.json \
               || cat update.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
