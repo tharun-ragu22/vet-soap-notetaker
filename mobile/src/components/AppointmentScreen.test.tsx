@@ -371,6 +371,36 @@ describe('AppointmentScreen', () => {
       expect(screen.getByText(/couldn't transcribe this recording/i)).toBeTruthy();
     });
 
+    it('a recording the AI service was too busy for says so, not that transcribing failed', async () => {
+      // "Couldn't transcribe this recording" is untrue for a rate limit: transcription was
+      // never attempted. Retry stays, because waiting a minute really does fix this one.
+      const failed = { ...processing, status: 'failed' as const, failureReason: 'rate_limited' };
+      renderScreen({ appointment: failed, apiClient: makeClient() });
+
+      expect(screen.getByText(/too many requests/i)).toBeTruthy();
+      expect(screen.queryByText(/couldn't transcribe this recording/i)).toBeNull();
+      expect(screen.getByText('Retry')).toBeTruthy();
+    });
+
+    it('a used-up daily quota names the midnight reset instead of inviting an instant retry', () => {
+      const failed = {
+        ...processing,
+        status: 'failed' as const,
+        failureReason: 'quota_exhausted',
+      };
+      renderScreen({ appointment: failed, apiClient: makeClient() });
+
+      expect(screen.getByText(/midnight pacific time/i)).toBeTruthy();
+      // Still offered -- it is the vet's call, and it will work after the reset.
+      expect(screen.getByText('Retry')).toBeTruthy();
+    });
+
+    it('a failure with no reason keeps the wording it has always had', () => {
+      renderScreen({ appointment: { ...processing, status: 'failed' as const }, apiClient: makeClient() });
+
+      expect(screen.getByText(/couldn't transcribe this recording/i)).toBeTruthy();
+    });
+
     it('a recording with no speech can only be deleted', () => {
       renderScreen({ appointment: { ...processing, status: 'no_speech' } });
 

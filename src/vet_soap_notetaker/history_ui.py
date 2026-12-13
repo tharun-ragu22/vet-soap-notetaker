@@ -517,7 +517,7 @@ class HistoryWindow(tk.Toplevel):
         except ApiClientError as exc:
             messagebox.showerror(
                 ui_strings.SAVE_ERROR_TITLE,
-                ui_strings.SAVE_ERROR_MESSAGE.format(error=exc),
+                ui_strings.SAVE_ERROR_MESSAGE.format(error=ui_strings.describe_error(exc)),
                 parent=self,
             )
             return None
@@ -673,7 +673,7 @@ class HistoryWindow(tk.Toplevel):
         logger.warning("failed to regenerate SOAP notes: %s", type(exc).__name__)
         messagebox.showerror(
             ui_strings.REGENERATE_ERROR_TITLE,
-            ui_strings.REGENERATE_ERROR_MESSAGE.format(error=exc),
+            ui_strings.REGENERATE_ERROR_MESSAGE.format(error=ui_strings.describe_error(exc)),
             parent=self,
         )
 
@@ -723,7 +723,7 @@ class HistoryWindow(tk.Toplevel):
             pass
         messagebox.showerror(
             ui_strings.HISTORY_ACTION_ERROR_TITLE,
-            ui_strings.HISTORY_ACTION_ERROR_MESSAGE.format(error=exc),
+            ui_strings.HISTORY_ACTION_ERROR_MESSAGE.format(error=ui_strings.describe_error(exc)),
             parent=self,
         )
 

@@ -395,6 +395,35 @@ describe('UploadQueue', () => {
       expect(uploader.createAppointment).toHaveBeenCalledTimes(5);
     });
 
+    it('records why a busy service refused, so the Outbox can say which kind of busy', async () => {
+      // A per-minute limit and a used-up daily quota are both 503s and need opposite
+      // wording, and only the reason tells them apart once the entry is persisted.
+      const { queue, uploader } = makeQueue();
+      uploader.createAppointment.mockRejectedValue(
+        new ApiClientError('backend returned 503: {}', 503, 'quota_exhausted', 60),
+      );
+
+      await queue.enqueue(REC);
+      await queue.processOnce();
+
+      expect(queue.pending()[0]).toMatchObject({ lastStatus: 503, lastReason: 'quota_exhausted' });
+    });
+
+    it('clears the reason when the next failure has none', async () => {
+      // A stale reason would have the Outbox explaining a failure that is over.
+      const { queue, uploader } = makeQueue();
+      uploader.createAppointment.mockRejectedValueOnce(
+        new ApiClientError('backend returned 503: {}', 503, 'rate_limited'),
+      );
+      uploader.createAppointment.mockRejectedValueOnce(unreachable());
+
+      await queue.enqueue(REC);
+      await queue.processOnce();
+      await queue.processOnce();
+
+      expect(queue.pending()[0].lastReason).toBeUndefined();
+    });
+
     it('still stops the pass at an unreachable backend', async () => {
       const { queue, uploader } = makeQueue();
       uploader.createAppointment.mockRejectedValue(unreachable());

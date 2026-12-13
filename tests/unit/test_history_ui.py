@@ -656,6 +656,32 @@ def test_regenerate_failure_surfaces_an_error_and_re_enables_the_button(
     assert window.regenerate_button["text"] == ui_strings.BUTTON_REGENERATE
 
 
+def test_a_busy_service_is_reported_in_plain_words_not_as_a_response_body(
+    tk_root, sync_threads, monkeypatch
+):
+    # Regenerate is a provider call, so it is one of the likeliest things to be rate-limited.
+    # The dialog interpolated str(exc), which put `backend returned 503: {"error": ...}` on
+    # screen with the JSON braces.
+    errors = []
+    monkeypatch.setattr(history_ui.messagebox, "showerror", lambda *a, **k: errors.append(a))
+
+    def busy(transcript, appointment_id=None):
+        raise ApiClientError(
+            'backend returned 503: {"error": "x"}',
+            status=503,
+            reason="quota_exhausted",
+        )
+
+    window = make_window(tk_root, [make_appointment(names=("Bella",))], on_regenerate=busy)
+
+    window.regenerate_button.invoke()
+    window.update()
+
+    [(_title, message)] = errors
+    assert "midnight Pacific" in message
+    assert "503" not in message and "{" not in message
+
+
 def test_regenerate_button_absent_without_a_callback(tk_root):
     window = make_window(tk_root, [make_appointment()])
 

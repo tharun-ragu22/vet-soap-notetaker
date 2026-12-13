@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from vet_soap_notetaker import ui_strings
 from vet_soap_notetaker.api_client import (
     ApiClientError,
@@ -503,3 +505,71 @@ def test_a_calibrated_several_animal_recording_still_opens_history_without_pasti
     on_appointment_ready.assert_called_once_with("appt-1", "e1")
     injector.inject.assert_not_called()
     injector.inject_calibrated.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("reason", "retry_after", "expected"),
+    [
+        ("rate_limited", 45, "Try again in about 45 seconds"),
+        ("rate_limited", None, "Try again in about 60 seconds"),
+        ("quota_exhausted", None, "midnight Pacific"),
+        ("overloaded", 30, "Try again in about 30 seconds"),
+    ],
+)
+def test_a_busy_service_is_reported_in_plain_words(tmp_path, reason, retry_after, expected):
+    # The vet used to get `SOAP Generation Failed: backend returned 502: {"error": ...}` with
+    # the JSON braces on screen. The wording is chosen from the status and reason instead,
+    # and a daily quota must never be told to try again shortly.
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav-bytes"))
+    )
+    offline_queue = MagicMock()
+    error = ApiClientError(
+        'backend returned 503: {"error": "x"}',
+        status=503,
+        reason=reason,
+        retry_after=retry_after,
+    )
+    recordings_dir = tmp_path / "recordings"
+    pipeline, deps = make_pipeline(
+        recorder=recorder,
+        api_client=MagicMock(generate_soap_note=MagicMock(side_effect=error)),
+        on_error=MagicMock(),
+        recordings_dir=recordings_dir,
+        offline_queue=offline_queue,
+    )
+    pipeline.state = PipelineState.RECORDING
+
+    pipeline.toggle_recording()
+
+    message = deps["on_error"].call_args[0][0]
+    assert expected in message
+    # None of the machinery, and none of the body.
+    assert "503" not in message and "{" not in message
+    # The recording is still kept and still queued, which is what makes the message's
+    # reassurance true.
+    assert len(list(recordings_dir.glob("failed_*.wav"))) == 1
+    offline_queue.enqueue.assert_called_once()
+    assert pipeline.state == PipelineState.IDLE
+
+
+def test_an_ordinary_backend_error_keeps_its_existing_wording(tmp_path):
+    # Only the busy statuses change. A 502 from an unreachable provider still names what
+    # happened and where the audio went, because "wait a moment" would be a lie.
+    recorder = MagicMock(
+        save_wav=MagicMock(side_effect=lambda path: path.write_bytes(b"fake-wav-bytes"))
+    )
+    error = ApiClientError("backend returned 502: upstream provider unreachable", status=502)
+    pipeline, deps = make_pipeline(
+        recorder=recorder,
+        api_client=MagicMock(generate_soap_note=MagicMock(side_effect=error)),
+        on_error=MagicMock(),
+        recordings_dir=tmp_path / "recordings",
+    )
+    pipeline.state = PipelineState.RECORDING
+
+    pipeline.toggle_recording()
+
+    message = deps["on_error"].call_args[0][0]
+    assert "SOAP Generation Failed" in message
+    assert "upstream provider unreachable" in message

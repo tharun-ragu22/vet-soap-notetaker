@@ -74,6 +74,11 @@ class Appointment:
     # failed, audio kept for a retry) and "no_speech" are terminal. None once it
     # has a transcript -- the usual note_pending / complete appointment.
     stage: str | None = None
+    # Why a "failed" stage failed, as a provider_limits.BusyKind value ("rate_limited",
+    # "quota_exhausted") or None. The clients word their notice from it: "couldn't
+    # transcribe" is wrong for a rate limit, where transcription was never attempted.
+    # Cleared by every other transition, so it can never explain a failure that is over.
+    failure_reason: str | None = None
     # The client's Idempotency-Key and the uploaded audio's hash: a repeat of
     # the same upload gets this appointment back instead of a duplicate.
     recording_key: str | None = None
@@ -97,6 +102,7 @@ class Appointment:
             "transcript": self.transcript,
             "note_pending": self.note_pending,
             "status": self.status,
+            "failure_reason": self.failure_reason,
             "exams": [exam.to_dict(include_transcript=False) for exam in self.exams],
         }
 
@@ -198,7 +204,13 @@ class ExamStore:
                 self._new_exam(existing.id, transcript, existing.created_at, _note_fields(n))
                 for n in notes
             )
-            appointment = replace(existing, transcript=transcript, exams=exams, stage=None)
+            appointment = replace(
+                existing,
+                transcript=transcript,
+                exams=exams,
+                stage=None,
+                failure_reason=None,
+            )
             self._appointments[appointment_id] = appointment
             self._persist()
             return appointment
@@ -211,26 +223,32 @@ class ExamStore:
             if existing is None:
                 return None
             appointment = replace(
-                self._with_transcript(existing, transcript), stage=None
+                self._with_transcript(existing, transcript), stage=None, failure_reason=None
             )
             self._appointments[appointment_id] = appointment
             self._persist()
             return appointment
 
-    def mark_failed(self, appointment_id: str, stage: str) -> Appointment | None:
-        """A terminal processing outcome: "failed" or "no_speech"."""
-        return self._set_stage(appointment_id, stage)
+    def mark_failed(
+        self, appointment_id: str, stage: str, reason: str | None = None
+    ) -> Appointment | None:
+        """A terminal processing outcome: "failed" or "no_speech", optionally with why."""
+        return self._set_stage(appointment_id, stage, reason)
 
     def restart_processing(self, appointment_id: str) -> Appointment | None:
         """Queue a failed appointment's audio to be processed again."""
         return self._set_stage(appointment_id, "processing")
 
-    def _set_stage(self, appointment_id: str, stage: str) -> Appointment | None:
+    def _set_stage(
+        self, appointment_id: str, stage: str, reason: str | None = None
+    ) -> Appointment | None:
         with self._lock:
             existing = self._appointments.get(appointment_id)
             if existing is None:
                 return None
-            appointment = replace(existing, stage=stage)
+            # Written on every transition, not only when given: a retry that then succeeds
+            # must not keep the reason its earlier failure had.
+            appointment = replace(existing, stage=stage, failure_reason=reason)
             self._appointments[appointment_id] = appointment
             self._persist()
             return appointment
@@ -277,7 +295,11 @@ class ExamStore:
             # A note written by hand for a failed recording makes it a normal
             # appointment.
             appointment = replace(
-                existing, transcript=transcript, exams=tuple(updated), stage=None
+                existing,
+                transcript=transcript,
+                exams=tuple(updated),
+                stage=None,
+                failure_reason=None,
             )
             self._appointments[appointment_id] = appointment
             self._persist()
@@ -536,7 +558,13 @@ class JsonFileExamStore(ExamStore):
         tmp.replace(self._path)
 
 
-_PROCESSING_FIELDS = ("stage", "recording_key", "audio_sha256", "audio_mime")
+_PROCESSING_FIELDS = (
+    "stage",
+    "failure_reason",
+    "recording_key",
+    "audio_sha256",
+    "audio_mime",
+)
 
 
 def _stored_exam(exam: Exam) -> dict:

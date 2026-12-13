@@ -21,6 +21,7 @@ from pathlib import Path
 from starlette.concurrency import run_in_threadpool
 
 from vet_soap_notetaker_backend.analytics import error_properties
+from vet_soap_notetaker_backend.llm import provider_limits
 from vet_soap_notetaker_backend.events import EventHub
 from vet_soap_notetaker_backend.llm.transcription import NoSpeechError
 from vet_soap_notetaker_backend.schemas import SoapResult
@@ -156,7 +157,16 @@ class AppointmentWorker:
             info.update(transcribe_ms=_elapsed_ms(started), **error_properties(exc))
             if not isinstance(exc, self._provider_errors):
                 logger.warning("transcription crashed: %s", type(exc).__name__)
-            return self._finish(self._store.mark_failed(appointment_id, "failed"), info)
+            # Record a busy provider as such: the clients say "couldn't transcribe this
+            # recording" otherwise, and transcription was never attempted. Only the busy
+            # kinds, so an unreachable provider is never answered with "wait a moment".
+            busy = provider_limits.classify(exc)
+            return self._finish(
+                self._store.mark_failed(
+                    appointment_id, "failed", reason=busy.value if busy else None
+                ),
+                info,
+            )
         info["transcribe_ms"] = _elapsed_ms(started)
 
         note_started = time.perf_counter()

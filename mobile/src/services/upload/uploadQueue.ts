@@ -367,8 +367,10 @@ export class UploadQueue {
     current.lastAttemptAt = this.now();
     if (kind === 'backend') {
       current.lastStatus = (error as ApiClientError).status;
+      current.lastReason = (error as ApiClientError).reason;
     } else {
       delete current.lastStatus;
+      delete current.lastReason;
     }
     if (kind === 'unreachable') {
       // No answer at all: the backend is down or out of reach, which says nothing

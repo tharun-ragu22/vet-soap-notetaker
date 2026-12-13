@@ -96,6 +96,39 @@ describe('ApiClient', () => {
       expect(calls[0].headers['Authorization']).toBeUndefined();
     });
 
+    it('carries a busy service\'s reason and Retry-After, so a screen can word it', async () => {
+      // The screens used to interpolate the error message, which put
+      // `backend returned 503: {"error": ...}` on screen with the JSON braces.
+      const { fetchFn } = stubFetch(() => ({
+        ok: false,
+        status: 503,
+        json: async () => ({}),
+        text: async () => JSON.stringify({ error: 'busy', reason: 'rate_limited' }),
+        headers: { get: (name: string) => (name === 'Retry-After' ? '45' : null) },
+      }));
+      const client = new ApiClient({ baseUrl: 'http://host:8000', fetch: fetchFn });
+
+      await expect(client.generateNote(new Uint8Array([0]), 'audio/wav')).rejects.toMatchObject({
+        status: 503,
+        reason: 'rate_limited',
+        retryAfter: 45,
+      });
+    });
+
+    it('ignores a reason that is not identifier-shaped', async () => {
+      // Same rule as everywhere a response body is read: identifiers only, never prose,
+      // which can quote the provider URL.
+      const { fetchFn } = stubFetch(() =>
+        jsonResponse({ error: 'x', reason: 'we are very busy!' }, { ok: false, status: 503 }),
+      );
+      const client = new ApiClient({ baseUrl: 'http://host:8000', fetch: fetchFn });
+
+      await expect(client.generateNote(new Uint8Array([0]), 'audio/wav')).rejects.toMatchObject({
+        status: 503,
+        reason: undefined,
+      });
+    });
+
     it('raises ApiClientError with the status on a non-2xx response', async () => {
       const { fetchFn } = stubFetch(() =>
         jsonResponse({ error: 'boom' }, { ok: false, status: 502 }),

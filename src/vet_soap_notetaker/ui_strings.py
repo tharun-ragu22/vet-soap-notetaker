@@ -64,6 +64,66 @@ NOTE_PENDING_MESSAGE = (
     "also in History."
 )
 
+# Shown when the AI service turned the request away because it is busy (HTTP 503
+# from the backend, with a reason). Three different situations, and the advice
+# differs: a per-minute limit frees up within about a minute, a 5xx is capacity
+# and clears sooner, but a *daily* quota doesn't reset until midnight Pacific --
+# so that one must never say "try again shortly", or the vet retries all day.
+# Every one of them ends with the recording's safety, which is always true here:
+# the pipeline archives the WAV and queues it before the message is shown.
+SERVICE_SAVED_SUFFIX = (
+    "The recording is saved and will be sent again automatically."
+)
+SERVICE_RATE_LIMITED_MESSAGE = (
+    "The AI service received too many requests. Try again in about {seconds} "
+    "seconds. " + SERVICE_SAVED_SUFFIX
+)
+SERVICE_QUOTA_EXHAUSTED_MESSAGE = (
+    "This clinic's AI account has used up today's requests, so no more notes "
+    "can be generated until it resets at midnight Pacific time. "
+    + SERVICE_SAVED_SUFFIX
+)
+SERVICE_OVERLOADED_MESSAGE = (
+    "The AI service is busy. Try again in about {seconds} seconds. "
+    + SERVICE_SAVED_SUFFIX
+)
+
+# Used when the backend answered 503 but sent no Retry-After (an older build).
+# 60s is the per-minute window's upper bound, so waiting it out always clears a
+# rate limit; a 5xx is capacity rather than a quota and usually clears sooner.
+_DEFAULT_WAIT_SECONDS = {"rate_limited": 60, "overloaded": 30}
+_SERVICE_BUSY_MESSAGES = {
+    "rate_limited": SERVICE_RATE_LIMITED_MESSAGE,
+    "quota_exhausted": SERVICE_QUOTA_EXHAUSTED_MESSAGE,
+    "overloaded": SERVICE_OVERLOADED_MESSAGE,
+}
+
+
+def service_busy_message(error) -> str | None:
+    """Plain words for a backend that refused because the AI service is busy.
+
+    None for every other failure, so the caller keeps whatever it says today. Reads the
+    status and reason the backend sent rather than its body: interpolating that put
+    ``backend returned 503: {"error": ...}`` on screen, JSON braces and all.
+    """
+    if getattr(error, "status", None) != 503:
+        return None
+    template = _SERVICE_BUSY_MESSAGES.get(getattr(error, "reason", None))
+    if template is None:
+        return None
+    seconds = getattr(error, "retry_after", None) or _DEFAULT_WAIT_SECONDS.get(error.reason)
+    return template.format(seconds=seconds)
+
+
+def describe_error(error) -> str:
+    """A backend failure as the vet should read it, for the dialogs that interpolate one.
+
+    The busy sentence when it is that, otherwise the error's own text, which is what these
+    dialogs have always shown.
+    """
+    return service_busy_message(error) or str(error)
+
+
 # Shown when the offline queue stops retrying a pending note (the provider kept
 # failing). The exam and its transcript stay in History for a manual retry.
 NOTE_PENDING_GAVE_UP_MESSAGE = (

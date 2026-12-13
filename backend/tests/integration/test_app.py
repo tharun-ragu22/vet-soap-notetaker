@@ -685,7 +685,6 @@ def _status_error(status):
 @pytest.mark.parametrize(
     "error, expected",
     [
-        (_status_error(503), "upstream provider returned 503"),
         (
             httpx.ConnectError(f"connect failed for {_SECRET_URL}", request=httpx.Request("POST", _SECRET_URL)),
             "upstream provider unreachable (ConnectError)",
@@ -710,6 +709,78 @@ def test_provider_error_body_is_a_safe_summary_without_the_raw_error(make_config
         assert response.status_code == 502
         assert response.json() == {"error": expected}
         assert "SECRET_KEY" not in response.text
+
+
+def _quota_error(status, *, quota_id=None, retry_delay=None):
+    request = httpx.Request("POST", _SECRET_URL)
+    details = []
+    if quota_id is not None:
+        details.append({"violations": [{"quotaId": quota_id}]})
+    if retry_delay is not None:
+        details.append({"retryDelay": retry_delay})
+    response = httpx.Response(
+        status,
+        json={"error": {"status": "RESOURCE_EXHAUSTED", "message": _SECRET_URL, "details": details}},
+        request=request,
+    )
+    return httpx.HTTPStatusError("boom", request=request, response=response)
+
+
+# A provider that is momentarily busy is a different answer from one that is broken: the vet
+# can act on it, so it gets a 503 with Retry-After and a sentence in plain words instead of
+# "upstream provider returned 429". The three kinds need three different answers -- a daily
+# quota does not reset for hours, so it must not be told to try again shortly.
+@pytest.mark.parametrize(
+    "error, retry_after, expected_text",
+    [
+        (
+            _quota_error(429, quota_id="GenerateRequestsPerMinutePerProjectPerModel", retry_delay="41s"),
+            "45",
+            "Try again in about 45 seconds",
+        ),
+        (_quota_error(429), "60", "Try again in about 60 seconds"),
+        (
+            _quota_error(429, quota_id="GenerateRequestsPerDayPerProjectPerModel"),
+            None,
+            "midnight Pacific",
+        ),
+        (_status_error(503), "30", "Try again in about 30 seconds"),
+        (_status_error(500), "30", "Try again in about 30 seconds"),
+    ],
+)
+def test_a_busy_provider_answers_503_with_how_long_to_wait(
+    make_config, error, retry_after, expected_text
+):
+    pipeline = FakePipeline(note=_note(), transcript="t", transcribe_error=error, note_error=error)
+    pending = ExamStore()
+    exam = pending.add(_note(), "t", note_pending=True)
+    client = TestClient(create_app(config=make_config(), pipeline=pipeline, store=pending))
+
+    responses = [
+        client.post("/api/soap", content=b"RIFF"),
+        client.post("/api/soap/regenerate", json={"transcript": "t"}),
+        client.post(f"/api/exams/{exam.id}/note"),
+    ]
+
+    for response in responses:
+        assert response.status_code == 503
+        assert expected_text in response.json()["error"]
+        assert response.headers.get("Retry-After") == retry_after
+        # Same rule as every other provider failure: the body says nothing the provider said.
+        assert "SECRET_KEY" not in response.text
+
+
+def test_a_busy_provider_names_its_reason_as_a_code_the_clients_can_branch_on(make_config):
+    # The clients pick their own wording (the desktop says the recording is saved and will be
+    # retried; the backend can't know that), so the body carries an identifier alongside the
+    # sentence rather than making them parse prose.
+    error = _quota_error(429, quota_id="GenerateRequestsPerDayPerProjectPerModel")
+    pipeline = FakePipeline(note=_note(), transcript="t", note_error=error)
+    client = TestClient(create_app(config=make_config(), pipeline=pipeline, store=ExamStore()))
+
+    response = client.post("/api/soap/regenerate", json={"transcript": "t"})
+
+    assert response.json()["reason"] == "quota_exhausted"
 
 
 def test_a_parse_error_carrying_the_raw_reply_leaks_none_of_it(make_config, caplog):

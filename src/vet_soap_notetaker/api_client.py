@@ -1,4 +1,5 @@
 import logging
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -14,7 +15,49 @@ GENERATE_CONNECT_TIMEOUT_SECONDS = 10
 
 
 class ApiClientError(Exception):
-    pass
+    """A request that did not succeed.
+
+    ``status`` is the HTTP status when the backend answered, None when it never did
+    (unreachable or timed out) -- the same meaning the mobile client's ApiClientError gives
+    it. ``reason`` and ``retry_after`` come from a 503's body and ``Retry-After`` header and
+    say *why* the service refused and for how long, so the flyout can show plain words
+    instead of interpolating the body and putting JSON braces on screen.
+    """
+
+    def __init__(self, message, *, status=None, reason=None, retry_after=None):
+        super().__init__(message)
+        self.status = status
+        self.reason = reason
+        self.retry_after = retry_after
+
+
+# Identifier-shaped values only, as the backend's own analytics._error_code does: a response
+# body's prose can quote a provider URL, and an error message ends up on screen and in the
+# log file that is forwarded as diagnostic_log events.
+_REASON = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def _error_response(response) -> ApiClientError:
+    """The error for a response the backend refused with, carrying why if it said."""
+    reason = None
+    try:
+        body = response.json()
+        if isinstance(body, dict):
+            value = body.get("reason")
+            if isinstance(value, str) and _REASON.fullmatch(value):
+                reason = value
+    except ValueError:
+        pass
+    retry_after = None
+    header = response.headers.get("Retry-After")
+    if header is not None and header.strip().isdigit():
+        retry_after = int(header.strip())
+    return ApiClientError(
+        f"backend returned {response.status_code}: {response.text}",
+        status=response.status_code,
+        reason=reason,
+        retry_after=retry_after,
+    )
 
 
 class NotePendingError(ApiClientError):
@@ -217,7 +260,7 @@ class ApiClient:
     def _parse_soap_response(self, response) -> SoapNote:
         logger.info("backend responded with status %s", response.status_code)
         if response.status_code != 200:
-            raise ApiClientError(f"backend returned {response.status_code}: {response.text}")
+            raise _error_response(response)
 
         data = response.json()
         try:
@@ -313,7 +356,7 @@ class ApiClient:
         if response.status_code == 404:
             raise ExamNotFoundError(f"appointment not found ({method} {path})")
         if response.status_code not in ok:
-            raise ApiClientError(f"backend returned {response.status_code}: {response.text}")
+            raise _error_response(response)
         return response.json()
 
     def list_appointments(self) -> list:
@@ -376,9 +419,7 @@ class ApiClient:
             raise ApiClientError(f"request failed: {exc}") from exc
 
         if response.status_code != 200:
-            raise ApiClientError(
-                f"backend returned {response.status_code}: {response.text}"
-            )
+            raise _error_response(response)
         return response.json().get("requests", [])
 
     def ack_injection(self, request_id: str, outcome: str) -> None:
@@ -395,6 +436,4 @@ class ApiClient:
             raise ApiClientError(f"request failed: {exc}") from exc
 
         if response.status_code != 200:
-            raise ApiClientError(
-                f"backend returned {response.status_code}: {response.text}"
-            )
+            raise _error_response(response)

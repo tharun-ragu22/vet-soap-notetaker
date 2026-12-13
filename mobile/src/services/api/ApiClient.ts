@@ -10,6 +10,27 @@ import type {
   SoapNote,
 } from './types';
 
+// Identifier-shaped values only: a response body's prose can quote the provider URL, and
+// anything read out of one ends up on screen.
+const REASON = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** The backend's `reason` code in an error body, if it sent a plain one. */
+function refusalReason(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const reason = (parsed as { reason?: unknown })?.reason;
+    if (typeof reason === 'string' && REASON.test(reason)) return reason;
+  } catch {
+    // Not JSON (an HTML error page, a proxy's text): nothing to read.
+  }
+  return undefined;
+}
+
+function retryAfterSeconds(response: HttpResponse): number | undefined {
+  const header = response.headers?.get('Retry-After')?.trim();
+  return header && /^\d+$/.test(header) ? Number(header) : undefined;
+}
+
 export class ApiClientError extends Error {
   /**
    * The HTTP status when the backend answered (an error reply or a malformed body);
@@ -19,9 +40,21 @@ export class ApiClientError extends Error {
    */
   readonly status?: number;
 
-  constructor(message: string, status?: number) {
+  /**
+   * Why a 503 refused, as the backend's identifier-shaped `reason` code
+   * ("rate_limited", "quota_exhausted", "overloaded"). The screens word their notice
+   * from this rather than showing this error's message, which quotes the response body.
+   */
+  readonly reason?: string;
+
+  /** The seconds in a 503's Retry-After header, when it sent one. */
+  readonly retryAfter?: number;
+
+  constructor(message: string, status?: number, reason?: string, retryAfter?: number) {
     super(message);
     this.status = status;
+    this.reason = reason;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -49,6 +82,12 @@ export interface HttpResponse {
   status: number;
   json(): Promise<unknown>;
   text(): Promise<string>;
+  /**
+   * Present on a real fetch Response, optional so a test fake needn't supply one. Read
+   * only for Retry-After on a 503; without it the client falls back to the per-minute
+   * window's upper bound.
+   */
+  headers?: { get(name: string): string | null };
 }
 
 export interface HttpRequestInit {
@@ -114,6 +153,8 @@ interface RawAppointment {
   note_pending: boolean;
   /** Absent from a backend older than async uploads. */
   status?: AppointmentStatus;
+  /** Why a failed one failed, when the backend knows. */
+  failure_reason?: string | null;
   exams: RawAppointmentExam[];
 }
 
@@ -416,7 +457,12 @@ export class ApiClient {
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
-      throw new ApiClientError(`backend returned ${response.status}: ${detail}`, response.status);
+      throw new ApiClientError(
+        `backend returned ${response.status}: ${detail}`,
+        response.status,
+        refusalReason(detail),
+        retryAfterSeconds(response),
+      );
     }
 
     try {
@@ -436,6 +482,8 @@ export class ApiClient {
       transcript: raw.transcript,
       notePending: raw.note_pending ?? false,
       status: raw.status ?? (raw.note_pending ? 'note_pending' : 'complete'),
+      // Identifier-shaped only, like every other value read out of a response body.
+      failureReason: REASON.test(raw.failure_reason ?? '') ? raw.failure_reason ?? undefined : undefined,
       exams: (raw.exams ?? []).map((e) => this.toAppointmentExam(e)),
     };
   }

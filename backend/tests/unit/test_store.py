@@ -563,6 +563,56 @@ def test_mark_failed_sets_a_terminal_status(stage):
     assert failed.to_dict()["status"] == stage
 
 
+def test_mark_failed_remembers_why_it_failed():
+    # The phone's Appointment screen says "Couldn't transcribe this recording" for every
+    # failure, which is wrong for a rate limit -- transcription was never attempted. The
+    # reason is what lets it say so.
+    store = _fixed_store()
+    appointment, _ = store.create_processing("key-1", "sha-1", "audio/mp4")
+
+    failed = store.mark_failed(appointment.id, "failed", reason="quota_exhausted")
+
+    assert failed.failure_reason == "quota_exhausted"
+    assert failed.to_dict()["failure_reason"] == "quota_exhausted"
+
+
+def test_a_failure_with_no_reason_given_carries_none():
+    store = _fixed_store()
+    appointment, _ = store.create_processing("key-1", "sha-1", "audio/mp4")
+
+    assert store.mark_failed(appointment.id, "failed").failure_reason is None
+
+
+@pytest.mark.parametrize(
+    "finish",
+    [
+        lambda store, appointment: store.restart_processing(appointment.id),
+        lambda store, appointment: store.finish_processing(appointment.id, "t", [BELLA]),
+        lambda store, appointment: store.mark_note_pending(appointment.id, "t"),
+        lambda store, appointment: store.mark_failed(appointment.id, "failed"),
+    ],
+)
+def test_a_reason_never_outlives_the_failure_it_explains(finish):
+    # A stale reason is invisible until it is wrong on screen: an appointment that failed,
+    # was retried and then succeeded must not still claim the account was out of requests.
+    store = _fixed_store()
+    appointment, _ = store.create_processing("key-1", "sha-1", "audio/mp4")
+    store.mark_failed(appointment.id, "failed", reason="quota_exhausted")
+
+    assert finish(store, appointment).failure_reason is None
+
+
+def test_json_file_store_persists_a_failure_reason(tmp_path):
+    path = tmp_path / "exams.json"
+    store = JsonFileExamStore(path)
+    appointment, _ = store.create_processing("key-1", "sha-1", "audio/mp4")
+    store.mark_failed(appointment.id, "failed", reason="rate_limited")
+
+    reopened = JsonFileExamStore(path)
+
+    assert reopened.get_appointment(appointment.id).failure_reason == "rate_limited"
+
+
 def test_restart_processing_puts_a_failed_appointment_back_to_processing():
     store = _fixed_store()
     appointment, _ = store.create_processing("key-1", "sha-1", "audio/mp4")
