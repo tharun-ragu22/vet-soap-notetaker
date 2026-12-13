@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "scheme": "vetsoapnotetaker",
     "orientation": "portrait",
+    "platforms": ["ios", "android"],
     "icon": "./assets/icon-vet-dog.png",
     "userInterfaceStyle": "light",
     "ios": {

@@ -276,10 +276,15 @@ EXPO_PUBLIC_VETSCRIBE_API_URL=http://<clinic-PC-LAN-IP>:8443 \
 ```
 
 > The `env` block in `eas.json` applies to **builds only** — `eas update` bundles with whatever
-> `EXPO_PUBLIC_*` is in the environment (or a local `.env`). That's why the CI job reads the URL back
-> out of `eas.json` and exports it, and why a manual publish should pass it too: without it the bundle
-> ships with no first-launch backend default. Phones that already have a backend saved in **Settings**
-> are unaffected either way — the saved value always wins.
+> `EXPO_PUBLIC_*` is in the environment (or a local `.env`, which *overrides* a shell variable). That's
+> why the CI job reads the URL back out of `eas.json` and exports it, and why a manual publish should
+> pass it too.
+>
+> Note that the baked default doesn't reach the app today, in builds or updates: `src/config/env.ts`
+> reads `env.EXPO_PUBLIC_VETSCRIBE_API_URL` off a `process.env` passed in as a value, and Expo's Babel
+> preset only inlines *literal* `process.env.EXPO_PUBLIC_X` expressions, so the value never lands in the
+> bundle. The vet types the URL into **Settings** on first launch — which is the flow described above.
+> A device with a saved backend is unaffected regardless; the saved value always wins.
 
 ## Configuration (local `.env`, no host env vars)
 
