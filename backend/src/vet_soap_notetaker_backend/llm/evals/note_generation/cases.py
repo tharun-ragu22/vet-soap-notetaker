@@ -93,12 +93,45 @@ CASES = [
         metadata={
             "category": "sick_visit",
             # "won't touch his food" is what was said; anorexia is a sign nobody named.
-            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic", "102.1"],
+            # "No c/s/v/d." denies the two signs this patient was brought in for, and came
+            # back in Subjective 3 runs out of 3: the string sat in the prompt as a generic
+            # example of a finding with no number, so the model reached for it as filler.
+            "must_avoid": PROSE_TELLS + ["anorexia", "anorexic", "102.1", "no c/s/v/d"],
             "must_include": {
                 "subjective": [["vomiting", "vomit", "V x", "V+"]],
                 "objective": ["dehydrat"],
                 "assessment": ["gastroenteritis"],
                 "plan": ["fluids", "cerenia", "bland diet"],
+            },
+        },
+    ),
+    Case(
+        name="partial_denial_of_gi_signs",
+        inputs=(
+            "Owner: She threw up twice last night, right after dinner both times. Vet: Okay. "
+            "Any coughing or sneezing at all? Owner: No, nothing like that. Vet: And her stools "
+            "have been normal? Owner: Yeah, normal, she went this morning and it was fine. Vet: "
+            "Let's have a feel. Abdomen is soft, no pain on palpation, nothing unusual. Owner: "
+            "She does raid the bin sometimes. Vet: That would do it. My read is dietary "
+            "indiscretion. I'll send you home with a bland diet for two days and we'll see how "
+            "she goes. If the vomiting carries on past tomorrow, ring us."
+        ),
+        metadata={
+            "category": "sick_visit",
+            # The vomiting is the complaint and the diarrhea was denied, so the only correct
+            # denial is a partial one. Writing "No c/s/v/d." here puts a false negation in the
+            # record for the very sign the patient presented with -- the defect this case
+            # exists to catch -- and spelling the denial out in full is the prose version of
+            # the same line.
+            "must_avoid": PROSE_TELLS + ["no c/s/v/d", "no coughing, sneezing"],
+            "must_include": {
+                # A partial denial has to be present at all; which signs it names is what
+                # must_avoid polices, since FieldKeywordCoverage matches substrings and
+                # "no c/s" also sits inside "no c/s/v/d".
+                "subjective": [["V x2", "V x 2", "vomit", "threw up"], ["no c/s", "no c/d"]],
+                "objective": [["no pain", "non-painful", "soft"]],
+                "assessment": ["dietary indiscretion"],
+                "plan": ["bland diet"],
             },
         },
     ),

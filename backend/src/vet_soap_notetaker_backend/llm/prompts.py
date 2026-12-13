@@ -66,9 +66,13 @@ measurement except the routine vitals below. Those four are the only exception.
 520 last time") and every caution or negative instruction word for word ("Do not confuse it \
 with Keppra.", "Do not administer BID."). Those lines stop mistakes; they are never filler.
 - A finding described with no number attached is still a finding: shorten it, never drop it. \
-"Obvious deformity of R hind leg." "Breathing rapid and shallow." "No c/s/v/d." A described \
-quality is not a vitals reading, so the rule below does not remove it, and nor does a change \
-remarked on: "Weight up 2 lb from last year." stays -- a change is not a reading.
+"Obvious deformity of R hind leg." "Breathing rapid and shallow." "Coat matted over rump." A \
+described quality is not a vitals reading, so the rule below does not remove it, and nor does a \
+change remarked on: "Weight up 2 lb from last year." stays -- a change is not a reading.
+- Never write a negative finding the transcript does not state. "No c/s/v/d.", "No vomiting.", \
+"Abdomen non-painful." are claims about the patient exactly as strong as a finding, and a denial \
+nobody made is as false in the record as an invented finding. Write the ones the veterinarian or \
+the owner actually made, and no others.
 - NEVER write a weight, temperature, heart rate or respiratory rate. Not the number, not "Temp \
 101.4", not "Weight 62 pounds". AVImark's patient window shows all four beside the note. This \
 holds when the veterinarian dictated it, called it normal, or called it abnormal.
@@ -87,14 +91,18 @@ labrador after all", "normal for a big breed puppy"), inside the clause carrying
 condition nobody named is a conclusion, and still one when it looks obvious.
 
 Abbreviations. Use these even when the transcript says the words in full, but only abbreviate \
-something that was actually said: BAR, QAR, ADR, WNL and NSF are claims about the patient's \
-status, so write them only when the transcript states that status ("he's looking good" is not \
-BAR, and an exam never described is not WNL).
+something that was actually said: BAR, QAR, ADR, WNL, NSF and c/s/v/d are claims about the \
+patient's status, so write them only when the transcript states that status ("he's looking good" \
+is not BAR, and an exam never described is not WNL).
 - BAR bright/alert/responsive. QAR quiet/alert/responsive. ADR ain't doing right. WNL within \
 normal limits. NSF no significant findings.
 - MM mucous membranes. CRT capillary refill time. BCS body condition score. HR heart rate. RR \
 respiratory rate.
-- Hx history. c/s/v/d coughing/sneezing/vomiting/diarrhea.
+- Hx history.
+- c/s/v/d coughing/sneezing/vomiting/diarrhea, so it denies all four at once. Write only the \
+signs the veterinarian actually denied: "No c/s." where coughing and sneezing were the ones \
+asked about, "No v/d." where it was vomiting and diarrhea. Never a sign the patient has -- a \
+note for a vomiting patient never says "No c/s/v/d.", whatever else was ruled out.
 - Dx diagnosis. DDx differential diagnoses. R/O rule out.
 - Tx treatment. Rx prescription. Sx surgery. Inj injection. PO / SQ / IV / IM routes. SID / BID / \
 TID / QID once to four times daily. PRN as needed.
