@@ -779,6 +779,74 @@ def test_retry_reprocesses_a_failed_recording(tk_root, sync_threads):
     assert window.status_label["text"] == ui_strings.HISTORY_PROCESSING_MESSAGE
 
 
+def test_generate_notes_now_reports_a_busy_service_in_plain_words(
+    tk_root, sync_threads, monkeypatch
+):
+    # Generate Notes Now is a provider call, so it is one of the likeliest buttons to meet a
+    # rate limit. _on_action_failed interpolated str(exc), which put the response body and
+    # its JSON braces in the dialog.
+    errors = []
+    monkeypatch.setattr(history_ui.messagebox, "showerror", lambda *a, **k: errors.append(a))
+
+    def busy(appointment_id):
+        raise ApiClientError(
+            'backend returned 503: {"error": "x"}', status=503, reason="rate_limited"
+        )
+
+    window = make_window(
+        tk_root,
+        [make_appointment(names=(None,), status="note_pending")],
+        on_complete_notes=busy,
+    )
+
+    window.generate_button.invoke()
+    window.update()
+
+    [(_title, message)] = errors
+    assert "Try again in about 60 seconds" in message
+    assert "503" not in message and "{" not in message
+    # And the button comes back, so the vet can act on the advice.
+    assert window.generate_button["text"] == ui_strings.BUTTON_GENERATE_NOTES_NOW
+
+
+def test_retry_reports_a_busy_service_in_plain_words(tk_root, sync_threads, monkeypatch):
+    errors = []
+    monkeypatch.setattr(history_ui.messagebox, "showerror", lambda *a, **k: errors.append(a))
+
+    def busy(appointment_id):
+        raise ApiClientError('backend returned 503: {}', status=503, reason="quota_exhausted")
+
+    window = make_window(
+        tk_root, [make_appointment(names=(), status="failed")], on_retry=busy
+    )
+
+    window.retry_button.invoke()
+    window.update()
+
+    [(_title, message)] = errors
+    assert "midnight Pacific" in message
+
+
+def test_a_save_refused_by_a_busy_service_says_so_in_plain_words(
+    tk_root, sync_threads, monkeypatch
+):
+    errors = []
+    monkeypatch.setattr(history_ui.messagebox, "showerror", lambda *a, **k: errors.append(a))
+
+    def busy(appointment_id, transcript, exams):
+        raise ApiClientError('backend returned 503: {}', status=503, reason="overloaded")
+
+    window = make_window(tk_root, [make_appointment(names=("Bella",))], on_save=busy)
+    window.tabs[0].field_texts["plan"].insert("end", " edited")
+
+    window.save_button.invoke()
+    window.update()
+
+    [(_title, message)] = errors
+    assert "Try again in about 30 seconds" in message
+    assert "503" not in message
+
+
 def test_a_pending_appointment_offers_generate_notes_now(tk_root, sync_threads):
     generated = []
 
