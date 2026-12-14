@@ -236,3 +236,32 @@ def test_the_judge_rubric_accepts_a_note_with_no_patient_name():
     from vet_soap_notetaker_backend.llm.evals.note_generation.run import JUDGE_RUBRIC
 
     assert "never stated one" in JUDGE_RUBRIC.lower()
+
+
+def test_prompt_requires_the_abbreviation_not_the_long_form():
+    # The vet saw notes spelling out "bright, alert and responsive" and "mucous membranes"
+    # after dictating them in full. The mandate was one clause that pivoted straight into
+    # its own caveat ("Use these even when the transcript says the words in full, but only
+    # abbreviate something that was actually said"), so the section read as a glossary
+    # among four sentences of restriction. Every other rule the model keeps is phrased as
+    # a hard rule; this one has to be too.
+    prompt = SOAP_SYSTEM_PROMPT.lower()
+    assert "the long form in the note is an error" in prompt
+    assert "never the words" in prompt
+
+
+def test_prompt_lists_abbreviations_longhand_first():
+    # The list read "BAR bright/alert/responsive" -- short form first, i.e. a decoder.
+    # Nothing in that direction says that meeting "mucous membranes" in the transcript
+    # obliges "MM". The trigger the model sees belongs on the left.
+    prompt = SOAP_SYSTEM_PROMPT
+    for longhand, short in (
+        ("bright, alert", "BAR"),
+        ("mucous membranes", "MM"),
+        ("capillary refill time", "CRT"),
+        ("within normal limits", "WNL"),
+        ("no significant findings", "NSF"),
+        ("body condition score", "BCS"),
+    ):
+        assert longhand in prompt.lower(), longhand
+        assert prompt.lower().index(longhand) < prompt.index(f"-> {short}"), longhand
