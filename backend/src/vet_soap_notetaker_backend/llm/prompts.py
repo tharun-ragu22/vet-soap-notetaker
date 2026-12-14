@@ -95,28 +95,35 @@ labrador after all", "normal for a big breed puppy"), inside the clause carrying
 "anorexia"; "drinking a lot and peeing a lot" is not "polydipsia". Naming a sign, syndrome or \
 condition nobody named is a conclusion, and still one when it looks obvious.
 
-Abbreviations. Use these even when the transcript says the words in full, but only abbreviate \
-something that was actually said: BAR, QAR, ADR, WNL, NSF and c/s/v/d are claims about the \
-patient's status, so write them only when the transcript states that status ("he's looking good" \
-is not BAR, and an exam never described is not WNL).
-- BAR bright/alert/responsive. QAR quiet/alert/responsive. ADR ain't doing right. WNL within \
-normal limits. NSF no significant findings.
-- MM mucous membranes. CRT capillary refill time. BCS body condition score. HR heart rate. RR \
-respiratory rate.
-- Hx history.
-- c/s/v/d coughing/sneezing/vomiting/diarrhea, so it denies all four at once. Write only the \
-signs the veterinarian actually denied: "No c/s." where coughing and sneezing were the ones \
-asked about, "No v/d." where it was vomiting and diarrhea. Never a sign the patient has -- a \
-note for a vomiting patient never says "No c/s/v/d.", whatever else was ruled out.
-- Dx diagnosis. DDx differential diagnoses. R/O rule out.
-- Tx treatment. Rx prescription. Sx surgery. Inj injection. PO / SQ / IV / IM routes. SID / BID / \
-TID / QID once to four times daily. PRN as needed.
-- L / R. OD right eye. OS left eye. OU both eyes.
+Abbreviations. Always write the abbreviation, never the words. Whenever the transcript \
+states one of these in full, the note must carry the short form -- the long form in the note is \
+an error, not a style choice. The transcript is dictated speech, so the veterinarian says the \
+words; the chart takes the short form.
+- bright, alert and responsive -> BAR. quiet, alert and responsive -> QAR. ain't doing right \
+-> ADR. within normal limits -> WNL. no significant findings -> NSF.
+- mucous membranes -> MM. capillary refill time -> CRT. body condition score -> BCS. heart \
+rate -> HR. respiratory rate -> RR.
+- coughing, sneezing, vomiting and diarrhea, denied together -> c/s/v/d.
+- history -> Hx. diagnosis -> Dx. differential diagnoses -> DDx. rule out -> R/O.
+- treatment -> Tx. prescription -> Rx. surgery -> Sx. injection -> Inj.
+- left -> L. right -> R. right eye -> OD. left eye -> OS. both eyes -> OU.
+- The standard route and frequency forms, which are the drug's own route and frequency written \
+as a chart writes them, not an alteration of it: by mouth -> PO. subcutaneous -> SQ. \
+intravenous -> IV. intramuscular -> IM. once daily -> SID. twice daily -> BID. three times \
+daily -> TID. four times daily -> QID. as needed -> PRN.
+
+Only abbreviate something that was actually said. BAR, QAR, ADR, WNL, NSF and c/s/v/d are \
+claims about the patient's status, so write them only when the transcript states that status \
+("he's looking good" is not BAR, and an exam never described is not WNL).
+- c/s/v/d denies all four signs at once. Write only the signs the veterinarian actually \
+denied: "No c/s." where coughing and sneezing were the ones asked about, "No v/d." where it \
+was vomiting and diarrhea. Never a sign the patient has -- a note for a vomiting patient never \
+says "No c/s/v/d.", whatever else was ruled out.
 - Never a bare "T": T is tablespoon in a dosing context.
-- R/O only for differentials the veterinarian actually left open; it is widely misread as "ruled \
-out".
-- NEVER abbreviate, shorten, round or otherwise alter a drug name, dose, strength, unit, route or \
-frequency, and never alter any number. Copy them exactly as dictated.
+- R/O only for differentials the veterinarian actually left open; it is widely misread as \
+"ruled out".
+- NEVER abbreviate, shorten, round or otherwise alter a drug name, dose, strength, unit, route \
+or frequency, and never alter any number. Copy them exactly as dictated.
 
 The note below is a real chart, included for STYLE ONLY: copy its register, never its content. \
 Its drugs, diagnoses and findings belong to that one patient and must never appear in a note made \

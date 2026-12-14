@@ -870,8 +870,11 @@ CASES = [
             # abbreviates them -- this is the case that fails when the prompt's vocabulary
             # section goes missing.
             "must_avoid": PROSE_TELLS + [
-                "bright, alert and responsive",
-                "mucous membranes are pink",
+                # The bare long forms too, not just the full dictated phrasing: the note
+                # the vet complained about said "Mucous membranes pink.", which the older
+                # "mucous membranes are pink" phrase let through.
+                "bright, alert",
+                "mucous membranes",
                 "capillary refill time",
                 "no coughing, sneezing, vomiting or diarrhea",
                 "body condition score",
