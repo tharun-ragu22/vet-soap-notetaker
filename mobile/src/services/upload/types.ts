@@ -22,6 +22,14 @@ interface AttemptFields {
   lastErrorKind?: UploadErrorKind;
   /** The backend's HTTP status for a `backend` failure. */
   lastStatus?: number;
+  /**
+   * Why a 503 refused: the backend's `reason` code ("rate_limited",
+   * "quota_exhausted", "overloaded"). The Outbox words its notice from this, since
+   * the advice differs -- a daily quota doesn't reset until midnight Pacific, so it
+   * must not be told to wait a moment. Identifier-shaped by construction, never the
+   * body's prose.
+   */
+  lastReason?: string;
   lastAttemptAt?: string;
   /** Automatic retries stopped after too many backend errors; needs a manual Retry. */
   failed?: boolean;

@@ -27,6 +27,7 @@ from vet_soap_notetaker_backend.jobs import AppointmentWorker
 from vet_soap_notetaker_backend.injection_queue import InjectionQueue
 from vet_soap_notetaker_backend.llm.note_generation import get_note_generator
 from vet_soap_notetaker_backend.llm.note_generation.parsing import NoteParsingError
+from vet_soap_notetaker_backend.llm import provider_limits
 from vet_soap_notetaker_backend.llm.pipeline import SoapPipeline
 from vet_soap_notetaker_backend.schemas import SoapResult
 from vet_soap_notetaker_backend.store import Appointment, Exam, ExamEdit, ExamStore
@@ -188,6 +189,21 @@ def create_app(
         # clients show this body on screen and write it to their logs. The full
         # error stays in this backend's own log.
         logger.warning("provider call failed: %s: %s", type(exc).__name__, exc)
+        # A provider that is momentarily busy is something the vet can act on, so it gets a
+        # 503 with Retry-After and plain words, not "upstream provider returned 429". The
+        # three kinds need three answers: a daily quota does not reset for hours, so it must
+        # never be answered with "try again shortly". `reason` is an identifier so the
+        # clients can choose their own wording (each knows what it did with the recording)
+        # without parsing prose.
+        busy = provider_limits.classify(exc)
+        if busy is not None:
+            seconds = provider_limits.retry_after_seconds(exc, busy)
+            headers = {"Retry-After": str(seconds)} if seconds is not None else None
+            return JSONResponse(
+                {"error": provider_limits.message(busy, seconds), "reason": busy.value},
+                status_code=503,
+                headers=headers,
+            )
         if isinstance(exc, httpx.HTTPStatusError):
             message = f"upstream provider returned {exc.response.status_code}"
         elif isinstance(exc, httpx.RequestError):

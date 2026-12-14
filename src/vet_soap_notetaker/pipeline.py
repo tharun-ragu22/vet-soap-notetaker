@@ -194,8 +194,13 @@ class Pipeline:
             logger.error("SOAP generation failed: %s (audio saved to %s)", exc, saved_path)
             if self.offline_queue is not None:
                 self.offline_queue.enqueue(audio_bytes)
+            # A service that is merely busy gets plain words and a wait that is true,
+            # rather than the status and the response body: see ui_strings. The archive
+            # and the queueing above are what make its reassurance honest.
+            busy = ui_strings.service_busy_message(exc)
             self.on_error(
-                f"SOAP Generation Failed: {exc}. Raw audio saved locally to {saved_path}."
+                busy
+                or f"SOAP Generation Failed: {exc}. Raw audio saved locally to {saved_path}."
             )
             self._transition(PipelineState.IDLE)
             return

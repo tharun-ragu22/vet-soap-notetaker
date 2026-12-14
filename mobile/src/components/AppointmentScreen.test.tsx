@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { ApiClientError } from '../services/api/ApiClient';
 import type { Appointment, AppointmentExam } from '../services/api/types';
 import { AppointmentScreen, type AppointmentScreenProps } from './AppointmentScreen';
 
@@ -204,6 +205,23 @@ describe('AppointmentScreen', () => {
     expect(screen.getByTestId('field-0-plan').props.value).toBe('P1');
   });
 
+  it('says a regenerate refused by a busy service in plain words, not as a body', async () => {
+    // The line read `Regenerate failed: backend returned 503: {"error": ...}`, JSON braces
+    // and all. Regenerate is a provider call, so it is a likely place to meet a rate limit.
+    const apiClient = makeClient({
+      regenerateAppointment: jest.fn(async () => {
+        throw new ApiClientError('backend returned 503: {"error": "x"}', 503, 'rate_limited', 45);
+      }),
+    });
+    renderScreen({ apiClient });
+
+    fireEvent.press(screen.getByText('Regenerate from Transcript'));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Regenerate failed: The AI service received too many requests\. Try again in about 45 seconds\./)).toBeTruthy(),
+    );
+  });
+
   it("injects one animal's note without saving when nothing changed", async () => {
     const { apiClient } = renderScreen();
 
@@ -356,6 +374,20 @@ describe('AppointmentScreen', () => {
       expect(apiClient.retryAppointment).toHaveBeenCalledWith('appt-1');
     });
 
+    it('a Retry refused by a busy service says which kind of busy', async () => {
+      const failed = { ...processing, status: 'failed' as const };
+      const apiClient = makeClient({
+        retryAppointment: jest.fn(async () => {
+          throw new ApiClientError('backend returned 503: {}', 503, 'quota_exhausted');
+        }),
+      });
+      renderScreen({ appointment: failed, apiClient });
+
+      fireEvent.press(screen.getByText('Retry'));
+
+      await waitFor(() => expect(screen.getByText(/Retry failed: .*midnight Pacific time/)).toBeTruthy());
+    });
+
     it('a failed Retry says so and stays failed', async () => {
       const failed = { ...processing, status: 'failed' as const };
       const apiClient = makeClient({
@@ -368,6 +400,36 @@ describe('AppointmentScreen', () => {
       fireEvent.press(screen.getByText('Retry'));
 
       await waitFor(() => expect(screen.getByText(/retry failed/i)).toBeTruthy());
+      expect(screen.getByText(/couldn't transcribe this recording/i)).toBeTruthy();
+    });
+
+    it('a recording the AI service was too busy for says so, not that transcribing failed', async () => {
+      // "Couldn't transcribe this recording" is untrue for a rate limit: transcription was
+      // never attempted. Retry stays, because waiting a minute really does fix this one.
+      const failed = { ...processing, status: 'failed' as const, failureReason: 'rate_limited' };
+      renderScreen({ appointment: failed, apiClient: makeClient() });
+
+      expect(screen.getByText(/too many requests/i)).toBeTruthy();
+      expect(screen.queryByText(/couldn't transcribe this recording/i)).toBeNull();
+      expect(screen.getByText('Retry')).toBeTruthy();
+    });
+
+    it('a used-up daily quota names the midnight reset instead of inviting an instant retry', () => {
+      const failed = {
+        ...processing,
+        status: 'failed' as const,
+        failureReason: 'quota_exhausted',
+      };
+      renderScreen({ appointment: failed, apiClient: makeClient() });
+
+      expect(screen.getByText(/midnight pacific time/i)).toBeTruthy();
+      // Still offered -- it is the vet's call, and it will work after the reset.
+      expect(screen.getByText('Retry')).toBeTruthy();
+    });
+
+    it('a failure with no reason keeps the wording it has always had', () => {
+      renderScreen({ appointment: { ...processing, status: 'failed' as const }, apiClient: makeClient() });
+
       expect(screen.getByText(/couldn't transcribe this recording/i)).toBeTruthy();
     });
 

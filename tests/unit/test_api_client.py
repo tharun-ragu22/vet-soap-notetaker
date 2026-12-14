@@ -780,3 +780,71 @@ def test_appointment_requests_carry_identity_and_map_failures(method, url, call)
     with pytest.raises(ApiClientError) as excinfo:
         call(_client_with_identity())
     assert not isinstance(excinfo.value, BackendUnreachableError)
+
+
+# --- a busy backend: the status and reason reach the caller --------------------
+
+
+@respx.mock
+def test_an_error_response_carries_its_status_and_reason():
+    # The vet-facing wording is chosen from these, not pasted out of the body: interpolating
+    # the body put `backend returned 503: {"error": "..."}` on screen, JSON braces and all.
+    respx.post("https://vet_soap_notetaker.example.com/api/soap").mock(
+        return_value=httpx.Response(
+            503,
+            json={"error": "Service received too many requests.", "reason": "rate_limited"},
+            headers={"Retry-After": "45"},
+        )
+    )
+    client = ApiClient(endpoint="https://vet_soap_notetaker.example.com/api/soap", timeout_seconds=30)
+
+    with pytest.raises(ApiClientError) as excinfo:
+        client.generate_soap_note(b"RIFF")
+
+    assert excinfo.value.status == 503
+    assert excinfo.value.reason == "rate_limited"
+    assert excinfo.value.retry_after == 45
+
+
+@respx.mock
+def test_an_error_response_with_no_reason_leaves_it_unset():
+    respx.post("https://vet_soap_notetaker.example.com/api/soap").mock(
+        return_value=httpx.Response(502, json={"error": "upstream provider unreachable"})
+    )
+    client = ApiClient(endpoint="https://vet_soap_notetaker.example.com/api/soap", timeout_seconds=30)
+
+    with pytest.raises(ApiClientError) as excinfo:
+        client.generate_soap_note(b"RIFF")
+
+    assert excinfo.value.status == 502
+    assert excinfo.value.reason is None
+    assert excinfo.value.retry_after is None
+
+
+@respx.mock
+def test_a_reason_that_is_not_identifier_shaped_is_ignored():
+    # Same rule as everywhere else a response body is read: identifiers only, never prose.
+    respx.post("https://vet_soap_notetaker.example.com/api/soap").mock(
+        return_value=httpx.Response(503, json={"error": "x", "reason": "we are very busy!"})
+    )
+    client = ApiClient(endpoint="https://vet_soap_notetaker.example.com/api/soap", timeout_seconds=30)
+
+    with pytest.raises(ApiClientError) as excinfo:
+        client.generate_soap_note(b"RIFF")
+
+    assert excinfo.value.reason is None
+
+
+@respx.mock
+def test_an_unreachable_backend_has_no_status_at_all():
+    # BackendUnreachableError already means this, and the queue relies on it; the attribute
+    # has to agree.
+    respx.post("https://vet_soap_notetaker.example.com/api/soap").mock(
+        side_effect=httpx.ConnectError("connection refused")
+    )
+    client = ApiClient(endpoint="https://vet_soap_notetaker.example.com/api/soap", timeout_seconds=30)
+
+    with pytest.raises(ApiClientError) as excinfo:
+        client.generate_soap_note(b"RIFF")
+
+    assert excinfo.value.status is None

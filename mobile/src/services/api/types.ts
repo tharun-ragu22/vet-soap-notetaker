@@ -57,6 +57,13 @@ export interface Appointment {
   transcript: string;
   notePending: boolean;
   status: AppointmentStatus;
+  /**
+   * Why a `failed` one failed, when the backend knows: "rate_limited",
+   * "quota_exhausted" or "overloaded". Absent for every other failure, which keeps the
+   * generic wording -- "couldn't transcribe" is untrue for a rate limit, where
+   * transcription was never attempted.
+   */
+  failureReason?: string;
   exams: AppointmentExam[];
 }
 

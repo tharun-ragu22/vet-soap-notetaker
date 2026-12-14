@@ -199,6 +199,41 @@ async def test_missing_audio_fails_the_appointment(tmp_path):
     assert store.get_appointment(appointment.id).status == "failed"
 
 
+def _gemini_429(quota_id):
+    request = httpx.Request("POST", "https://provider.example/upload")
+    response = httpx.Response(
+        429,
+        request=request,
+        json={"error": {"status": "RESOURCE_EXHAUSTED", "details": [{"violations": [{"quotaId": quota_id}]}]}},
+    )
+    return httpx.HTTPStatusError("429", request=request, response=response)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (_gemini_429("GenerateRequestsPerMinutePerProjectPerModel"), "rate_limited"),
+        (_gemini_429("GenerateRequestsPerDayPerProjectPerModel"), "quota_exhausted"),
+        (httpx.ConnectError("boom"), None),
+        (NoteParsingError("x"), None),
+    ],
+)
+async def test_a_busy_provider_records_why_the_transcription_failed(tmp_path, error, reason):
+    # The phone shows "Couldn't transcribe this recording" for every failed appointment,
+    # which is untrue for a rate limit: transcription was never attempted. Only a busy
+    # provider gets a reason -- an unreachable one keeps the existing wording, because
+    # telling the vet to wait would have them waiting forever.
+    worker, store, hub, _ = make_worker(tmp_path, FakeSteps(transcribe_error=error))
+    worker.start()
+    try:
+        appointment, _ = await process(worker, hub, store)
+    finally:
+        await worker.stop()
+
+    assert appointment.status == "failed"
+    assert appointment.failure_reason == reason
+
+
 @pytest.mark.parametrize(
     ("steps", "outcome"),
     [

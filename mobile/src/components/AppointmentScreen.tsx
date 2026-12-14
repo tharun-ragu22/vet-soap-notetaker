@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import type { ApiClient } from '../services/api/ApiClient';
 import type { Appointment, AppointmentDraft, ExamDraft, SoapFields } from '../services/api/types';
 import { mergeRegenerated } from '../services/appointments/mergeRegenerated';
+import { busyServiceMessage, describeApiError } from '../services/upload/describeUpload';
 
 /** How often a pending appointment is re-fetched, to pick up notes the upload queue finished. */
 export const DEFAULT_PENDING_POLL_MS = 15_000;
@@ -51,7 +52,9 @@ interface InjectState {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  // describeApiError, so a service that is merely busy reads as plain words rather than
+  // `backend returned 503: {"error": ...}` with the JSON braces on screen.
+  return describeApiError(error);
 }
 
 function cardsOf(appointment: Appointment): Card[] {
@@ -324,6 +327,9 @@ export function AppointmentScreen({
 
   // An async upload with no transcript yet: nothing to show but where it's up to.
   if (saved.status === 'processing' || saved.status === 'failed' || saved.status === 'no_speech') {
+    // Why it failed, when the backend knows: "couldn't transcribe" is untrue for a rate
+    // limit, where transcription was never attempted.
+    const busy = busyServiceMessage(saved.failureReason);
     return (
       <ScrollView contentContainerStyle={styles.container}>
         {saved.status === 'processing' ? (
@@ -337,8 +343,9 @@ export function AppointmentScreen({
         ) : (
           <>
             <Text style={styles.notice}>
-              Couldn&apos;t transcribe this recording. The audio is saved on the computer, so it can be
-              tried again.
+              {busy
+                ? `${busy} The audio is saved on the computer, so it can be tried again.`
+                : "Couldn't transcribe this recording. The audio is saved on the computer, so it can be tried again."}
             </Text>
             <Pressable
               accessibilityRole="button"
